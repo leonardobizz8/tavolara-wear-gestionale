@@ -455,11 +455,7 @@ body {
 }
 
 .sidebar-brand-tagline {
-  font-size: 11px;
-  color: var(--text-secondary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  display: none !important;
 }
 
 .sidebar-content {
@@ -690,9 +686,22 @@ body {
   color: var(--text-main);
 }
 
-.header-subtitle {
-  font-size: 12px;
-  color: #716E68;
+.header-subtitle,
+#page-subtitle {
+  display: none !important;
+}
+
+@keyframes newRowHighlight {
+  0% {
+    background-color: rgba(196, 119, 91, 0.28);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+.highlight-new-row {
+  animation: newRowHighlight 2.5s ease-out;
 }
 
 .header-right {

@@ -44,6 +44,10 @@ const state = {
   sociOrdersStatus: "all"
 };
 
+// Supabase è l'unica fonte dei dati quando è configurato (sempre in produzione).
+// Il backend /api/admin/* serve solo per lo sviluppo locale senza Supabase e per Excel.
+const SB = () => Boolean(window.TavolaraSupabase && window.TavolaraSupabase.isConfigured());
+
 // Global chart references
 const charts = {
   cashflow: null,
@@ -118,6 +122,84 @@ function formatDate(dateStr) {
   }
 }
 
+/**
+ * Normalizes any date string (ISO, YYYY-MM-DD, DD/MM/YYYY, or timestamp) to a numeric Unix epoch millisecond timestamp for strict descending sorting.
+ */
+function normalizeDateToTimestamp(val) {
+  if (!val) return 0;
+  if (typeof val === "number") return val;
+  const str = String(val).trim();
+  if (!str) return 0;
+
+  // Handle Italian formats like DD/MM/YYYY or DD-MM-YYYY or DD.MM.YYYY
+  const itMatch = str.match(/^(\d{1,2})[\/\-\.](\d{1,2})[\/\-\.](\d{4})(.*)$/);
+  if (itMatch) {
+    const day = itMatch[1].padStart(2, "0");
+    const month = itMatch[2].padStart(2, "0");
+    const year = itMatch[3];
+    const rest = (itMatch[4] || "").trim();
+    const timePart = rest.includes(":") ? (rest.startsWith("T") ? rest : "T" + rest) : "T00:00:00";
+    const t = new Date(`${year}-${month}-${day}${timePart}`).getTime();
+    if (!isNaN(t)) return t;
+  }
+
+  // Handle ISO or standard formats (e.g. 2026-11-15 21:51:01 or 2026-11-15T21:51:01)
+  const cleanIso = str.includes(" ") ? str.replace(" ", "T") : str;
+  const t = new Date(cleanIso).getTime();
+  if (!isNaN(t)) return t;
+
+  return 0;
+}
+
+/**
+ * Sorts incomes array so new orders and recent transactions arrive at the top:
+ * 1. Date DESC (today / latest date on top)
+ * 2. created_at timestamp DESC
+ * 3. id DESC
+ * 4. extracted numeric reference DESC
+ */
+function sortIncomesByDateDesc(incomes) {
+  return (incomes || []).slice().sort((a, b) => {
+    const timeA = normalizeDateToTimestamp(a.date || a.created_at);
+    const timeB = normalizeDateToTimestamp(b.date || b.created_at);
+    if (timeB !== timeA) return timeB - timeA;
+
+    const createA = normalizeDateToTimestamp(a.created_at);
+    const createB = normalizeDateToTimestamp(b.created_at);
+    if (createB !== createA) return createB - createA;
+
+    const idA = Number(a.id) || 0;
+    const idB = Number(b.id) || 0;
+    if (idB !== idA) return idB - idA;
+
+    const refA = parseInt(String(a.order_reference || a.reference || a.description || "").replace(/\D/g, ""), 10) || 0;
+    const refB = parseInt(String(b.order_reference || b.reference || b.description || "").replace(/\D/g, ""), 10) || 0;
+    return refB - refA;
+  });
+}
+
+/**
+ * Sorts orders array so new orders arrive at the top:
+ * 1. Date / created_at DESC (today / latest date on top)
+ * 2. id DESC
+ * 3. extracted order number DESC
+ */
+function sortOrdersByDateDesc(orders) {
+  return (orders || []).slice().sort((a, b) => {
+    const timeA = normalizeDateToTimestamp(a.created_at || a.date);
+    const timeB = normalizeDateToTimestamp(b.created_at || b.date);
+    if (timeB !== timeA) return timeB - timeA;
+
+    const idA = Number(a.id) || 0;
+    const idB = Number(b.id) || 0;
+    if (idB !== idA) return idB - idA;
+
+    const numA = parseInt(String(a.order_number || "").replace(/\D/g, ""), 10) || 0;
+    const numB = parseInt(String(b.order_number || "").replace(/\D/g, ""), 10) || 0;
+    return numB - numA;
+  });
+}
+
 function showToast(message, type = "success") {
   const container = document.getElementById("toast-container");
   if (!container) return;
@@ -144,6 +226,10 @@ async function apiRequest(path, method = "GET", data = null) {
   const headers = {
     "Content-Type": "application/json"
   };
+  if (SB()) {
+    // Token sempre fresco di Supabase Auth (si rinnova da solo)
+    state.token = (await window.TavolaraSupabase.getAccessToken()) || "";
+  }
   if (state.token) {
     headers["Authorization"] = `Bearer ${state.token}`;
   }
@@ -184,78 +270,89 @@ function handleUnauthorized() {
 // ---------------------------------------------------------------------------
 // 4. AUTHENTICATION (PERMANENT APP SESSION)
 // ---------------------------------------------------------------------------
+function showApp() {
+  state.authenticated = true;
+  document.getElementById("login-overlay").style.display = "none";
+  document.getElementById("admin-app").style.display = "flex";
+  renderCurrentUser();
+}
+
+function renderCurrentUser() {
+  const el = document.getElementById("current-user-label");
+  if (el) el.textContent = state.currentUser ? (state.currentUser.full_name || state.currentUser.email) : "";
+}
+
 async function checkAuth() {
+  if (window.TavolaraSupabase) await window.TavolaraSupabase.init();
+
+  // Produzione: sessione personale di Supabase Auth (si rinnova da sola)
+  if (SB()) {
+    localStorage.removeItem("tavolara_admin_token"); // vecchio token permanente, non più valido
+    const admin = await window.TavolaraSupabase.getCurrentAdmin().catch(() => null);
+    if (!admin) {
+      handleUnauthorized();
+      return;
+    }
+    state.currentUser = admin;
+    showApp();
+    loadInitialData();
+    window.TavolaraSupabase.client.auth.onAuthStateChange((event) => {
+      if (event === "SIGNED_OUT") handleUnauthorized();
+    });
+    return;
+  }
+
+  // Sviluppo locale senza Supabase: sessione con scadenza dal server
   const savedToken = localStorage.getItem("tavolara_admin_token");
   if (!savedToken) {
     handleUnauthorized();
     return;
   }
-
-  // Instant Native Unlock: render app immediately from local persistent token
   state.token = savedToken;
-  state.authenticated = true;
-  document.getElementById("login-overlay").style.display = "none";
-  document.getElementById("admin-app").style.display = "flex";
-
-  // Ensure Supabase admin session is active in background
-  if (window.TavolaraSupabase) {
-    window.TavolaraSupabase.init().then(async () => {
-      const sess = await window.TavolaraSupabase.getSession();
-      if (!sess) {
-        window.TavolaraSupabase.adminLogin("tavolara2026").catch(() => {});
-      }
-    }).catch(() => {});
-  }
-
-  loadInitialData();
-
-  // Background verification (silent, never logs out on network glitch or offline)
   try {
-    const res = await apiRequest("/api/admin/me");
-    if (res && res.authenticated === false) {
-      handleUnauthorized();
-    }
+    await apiRequest("/api/admin/me");
+    showApp();
+    loadInitialData();
   } catch (err) {
-    console.info("[Auth] Persistent session active on device.");
+    handleUnauthorized();
   }
 }
 
-async function login(password) {
+async function login(email, password) {
   const errBox = document.getElementById("login-error");
   errBox.style.display = "none";
   try {
-    // 1. Supabase Auth
-    if (window.TavolaraSupabase && window.TavolaraSupabase.isConfigured()) {
-      try {
-        await window.TavolaraSupabase.adminLogin(password);
-      } catch (sbErr) {
-        console.warn("[Admin] Supabase login aviso:", sbErr.message);
+    if (SB()) {
+      if (!email) throw new Error("Inserisci la tua email.");
+      await window.TavolaraSupabase.adminLogin(password, email);
+      const admin = await window.TavolaraSupabase.getCurrentAdmin();
+      if (!admin) {
+        await window.TavolaraSupabase.adminLogout();
+        throw new Error("Questo account non è abilitato al gestionale.");
       }
-    }
-
-    const res = await apiRequest("/api/admin/login", "POST", { password });
-    if (res.authenticated && res.token) {
+      state.currentUser = admin;
+    } else {
+      const res = await apiRequest("/api/admin/login", "POST", { password });
       state.token = res.token;
-      state.authenticated = true;
       localStorage.setItem("tavolara_admin_token", res.token);
-      document.getElementById("login-overlay").style.display = "none";
-      document.getElementById("admin-app").style.display = "flex";
-      showToast("Accesso eseguito con successo");
-      loadInitialData();
     }
+    showApp();
+    showToast("Accesso eseguito con successo");
+    loadInitialData();
   } catch (err) {
-    errBox.textContent = err.message || "Password non corretta.";
+    const msg = err.message === "Invalid login credentials" ? "Email o password non corrette." : (err.message || "Accesso non riuscito.");
+    errBox.textContent = msg;
     errBox.style.display = "block";
   }
 }
 
 async function logout() {
-  if (window.TavolaraSupabase) {
+  if (SB()) {
     await window.TavolaraSupabase.adminLogout();
+  } else {
+    try { await apiRequest("/api/admin/logout", "POST"); } catch (e) {}
   }
-  try {
-    await apiRequest("/api/admin/logout", "POST");
-  } catch (e) {}
+  state.currentUser = null;
   handleUnauthorized();
   showToast("Disconnessione effettuata");
 }
@@ -339,7 +436,8 @@ function switchView(viewName) {
   };
   const t = titles[viewName] || titles.overview;
   document.getElementById("page-title").textContent = t.title;
-  document.getElementById("page-subtitle").textContent = t.sub;
+  const pageSub = document.getElementById("page-subtitle");
+  if (pageSub) pageSub.textContent = "";
 
   // Refresh data for the newly selected view
   refreshCurrentView();
@@ -434,7 +532,7 @@ async function loadOverview() {
       try {
         res = await window.TavolaraSupabase.getOverviewData(state.period, state.customStartDate, state.customEndDate);
       } catch (sbErr) {
-        console.warn("[Admin] Supabase getOverviewData error, fallback:", sbErr);
+        throw sbErr;
       }
     }
 
@@ -786,7 +884,7 @@ async function loadIncomes() {
           endDate: eDate
         });
       } catch (sbErr) {
-        console.warn("[Admin] Supabase getIncomes error, fallback:", sbErr);
+        throw sbErr;
       }
     }
 
@@ -797,18 +895,27 @@ async function loadIncomes() {
       }
       res = await apiRequest(url);
     }
-    state.incomes = res.incomes;
+    state.incomes = sortIncomesByDateDesc(res.incomes || []);
     state.incomesSummary = res.summary;
 
     // Render Summary Cards
-    document.getElementById("inc-sum-total").textContent = formatEuro(res.summary.total);
-    document.getElementById("inc-sum-count").textContent = `${res.count} movimenti registrati`;
-    document.getElementById("inc-sum-collected").textContent = formatEuro(res.summary.collected);
-    document.getElementById("inc-sum-pending").textContent = formatEuro(res.summary.pending);
-    document.getElementById("inc-sum-confirmed").textContent = formatEuro(res.summary.confirmed);
+    const incSumTotal = document.getElementById("inc-sum-total");
+    if (incSumTotal) incSumTotal.textContent = formatEuro(res.summary?.total || 0);
+    const incSumCount = document.getElementById("inc-sum-count");
+    if (incSumCount) incSumCount.textContent = `${res.count ?? state.incomes.length} movimenti registrati`;
+    const incSumCollected = document.getElementById("inc-sum-collected");
+    if (incSumCollected) incSumCollected.textContent = formatEuro(res.summary?.collected || 0);
+    const incSumPending = document.getElementById("inc-sum-pending");
+    if (incSumPending) incSumPending.textContent = formatEuro(res.summary?.pending || 0);
+    const incSumConfirmed = document.getElementById("inc-sum-confirmed");
+    if (incSumConfirmed) incSumConfirmed.textContent = formatEuro(res.summary?.confirmed || 0);
 
-    // Render Table
-    renderIncomesTable(res.incomes);
+    // Update sidebar badge
+    const sideBadgeIncomes = document.getElementById("side-badge-incomes");
+    if (sideBadgeIncomes) sideBadgeIncomes.textContent = res.count ?? state.incomes.length;
+
+    // Render Table sorted with newest orders on top
+    renderIncomesTable(state.incomes);
   } catch (err) {
     showToast("Errore caricamento entrate: " + err.message, "error");
   }
@@ -819,7 +926,9 @@ function renderIncomesTable(incomes) {
   if (!tbody) return;
   tbody.innerHTML = "";
 
-  if (incomes.length === 0) {
+  const sortedIncomes = sortIncomesByDateDesc(incomes || []);
+
+  if (sortedIncomes.length === 0) {
     tbody.innerHTML = `
       <tr>
         <td colspan="8">
@@ -836,15 +945,10 @@ function renderIncomesTable(incomes) {
     return;
   }
 
-  incomes.forEach(inc => {
+  sortedIncomes.forEach(inc => {
     const tr = document.createElement("tr");
 
-    // Status select inline
-    const isInc = inc.status === "Incassata";
-    const isConf = inc.status === "Confermata";
-    const statusBg = isInc ? "rgba(5, 150, 105, 0.12)" : (isConf ? "rgba(30, 58, 138, 0.12)" : "rgba(217, 119, 6, 0.12)");
-    const statusColor = isInc ? "#059669" : (isConf ? "#1e3a8a" : "#d97706");
-
+    // Check if this row is newly arrived to highlight it
     const rawRef = inc.order_reference || inc.reference || "";
     let displayRef = rawRef;
     if (!displayRef) {
@@ -854,6 +958,16 @@ function renderIncomesTable(incomes) {
       }
     }
     const cleanRef = displayRef ? displayRef.replace(/^#/, "") : "";
+    const isNew = (window._lastIncomingOrderId && String(inc.id) === String(window._lastIncomingOrderId)) ||
+                  (window._lastIncomingOrderNumber && cleanRef && cleanRef === String(window._lastIncomingOrderNumber).replace(/^#/, ""));
+    if (isNew) tr.classList.add("highlight-new-row");
+
+    // Status select inline
+    const isInc = inc.status === "Incassata";
+    const isConf = inc.status === "Confermata";
+    const statusBg = isInc ? "rgba(5, 150, 105, 0.12)" : (isConf ? "rgba(30, 58, 138, 0.12)" : "rgba(217, 119, 6, 0.12)");
+    const statusColor = isInc ? "#059669" : (isConf ? "#1e3a8a" : "#d97706");
+
     const refBadge = cleanRef ? `<span class="kpi-badge" style="background: rgba(2, 132, 199, 0.1); color: #0284c7; font-weight: 700;">#${escapeHtml(cleanRef)}</span>` : "—";
 
     tr.innerHTML = `
@@ -893,11 +1007,9 @@ function renderIncomesTable(incomes) {
         if (window.TavolaraSupabase && window.TavolaraSupabase.isConfigured()) {
           await window.TavolaraSupabase.updateIncome(incId, { status: newStatus });
         }
-        await apiRequest(`/api/admin/incomes/${incId}`, "PUT", { status: newStatus }).catch(() => {});
+        else await apiRequest(`/api/admin/incomes/${incId}`, "PUT", { status: newStatus });
         showToast(`Stato movimento #${incId} aggiornato a '${newStatus}'`);
-        await loadIncomes();
-        await loadOverview();
-        await loadSociProfit();
+        await refreshBothOrdersAndIncomes();
       } catch (err) {
         showToast("Errore aggiornamento: " + err.message, "error");
       }
@@ -970,7 +1082,7 @@ async function saveIncome(e) {
         }
         savedInSb = true;
       } catch (sbErr) {
-        console.warn("[Admin] Supabase saveIncome error, fallback:", sbErr);
+        throw sbErr;
       }
     }
 
@@ -979,12 +1091,6 @@ async function saveIncome(e) {
         await apiRequest(`/api/admin/incomes/${idInput}`, "PUT", payload);
       } else {
         await apiRequest("/api/admin/incomes", "POST", payload);
-      }
-    } else {
-      if (isEdit) {
-        apiRequest(`/api/admin/incomes/${idInput}`, "PUT", payload).catch(() => {});
-      } else {
-        apiRequest("/api/admin/incomes", "POST", payload).catch(() => {});
       }
     }
 
@@ -1006,13 +1112,11 @@ async function deleteIncome(id) {
         await window.TavolaraSupabase.deleteIncome(id);
         deletedInSb = true;
       } catch (sbErr) {
-        console.warn("[Admin] Supabase deleteIncome error, fallback:", sbErr);
+        throw sbErr;
       }
     }
     if (!deletedInSb) {
       await apiRequest(`/api/admin/incomes/${id}`, "DELETE");
-    } else {
-      apiRequest(`/api/admin/incomes/${id}`, "DELETE").catch(() => {});
     }
     showToast(`Entrata #${id} eliminata`);
     loadIncomes();
@@ -1035,10 +1139,10 @@ async function openSyncOrdersModal() {
         const sbRes = await window.TavolaraSupabase.getOrders();
         orders = sbRes?.orders || [];
       } catch (e) {
-        console.warn("[Admin] Supabase getOrders error, fallback:", e);
+        throw e;
       }
     }
-    if (!orders || orders.length === 0) {
+    if (!SB()) {
       const res = await apiRequest("/api/admin/orders");
       orders = res.orders || [];
     }
@@ -1051,7 +1155,7 @@ async function openSyncOrdersModal() {
         incomesList = sbInc?.incomes || [];
       } catch (e) {}
     }
-    if (!incomesList || incomesList.length === 0) {
+    if (!SB()) {
       const resInc = await apiRequest("/api/admin/incomes?period=all&status=all").catch(() => null);
       incomesList = resInc?.incomes || [];
     }
@@ -1148,7 +1252,7 @@ async function openSyncOrdersModal() {
           if (window.TavolaraSupabase && window.TavolaraSupabase.isConfigured()) {
             await window.TavolaraSupabase.syncOrderToIncome(orderId, targetSt);
           }
-          await apiRequest(`/api/admin/incomes/sync-order/${orderId}`, "POST", { status: targetSt }).catch(() => {});
+          else await apiRequest(`/api/admin/incomes/sync-order/${orderId}`, "POST", { status: targetSt });
           showToast(`Ordine #${orderId} impostato su '${targetSt}' nell'Attivo!`);
           await loadIncomes();
           await loadOverview();
@@ -1172,7 +1276,7 @@ async function executeBulkOrdersSync(targetStatus = "Incassata") {
     if (window.TavolaraSupabase && window.TavolaraSupabase.isConfigured()) {
       await window.TavolaraSupabase.syncAllOrdersToIncomes(targetStatus);
     }
-    await apiRequest("/api/admin/incomes/sync-all", "POST", { status: targetStatus }).catch(() => {});
+    else await apiRequest("/api/admin/incomes/sync-all", "POST", { status: targetStatus });
     showToast(`✓ Tutti gli ordini registrati come '${targetStatus}' nell'Attivo!`, "success");
     await loadIncomes();
     await loadOverview();
@@ -1204,7 +1308,7 @@ async function loadExpenses() {
           endDate: eDate
         });
       } catch (sbErr) {
-        console.warn("[Admin] Supabase getExpenses error, fallback:", sbErr);
+        throw sbErr;
       }
     }
 
@@ -1657,7 +1761,7 @@ async function saveExpense(e) {
         }
         savedInSb = true;
       } catch (sbErr) {
-        console.warn("[Admin] Supabase saveExpense error, fallback:", sbErr);
+        throw sbErr;
       }
     }
 
@@ -1666,13 +1770,6 @@ async function saveExpense(e) {
         await apiRequest(`/api/admin/expenses/${idInput}`, "PUT", payload);
       } else {
         await apiRequest("/api/admin/expenses", "POST", payload);
-      }
-    } else {
-      // Background non-blocking sync to SQLite if online
-      if (isEdit) {
-        apiRequest(`/api/admin/expenses/${idInput}`, "PUT", payload).catch(() => {});
-      } else {
-        apiRequest("/api/admin/expenses", "POST", payload).catch(() => {});
       }
     }
 
@@ -1694,13 +1791,11 @@ async function deleteExpense(id) {
         await window.TavolaraSupabase.deleteExpense(id);
         deletedInSb = true;
       } catch (sbErr) {
-        console.warn("[Admin] Supabase deleteExpense error, fallback:", sbErr);
+        throw sbErr;
       }
     }
     if (!deletedInSb) {
       await apiRequest(`/api/admin/expenses/${id}`, "DELETE");
-    } else {
-      apiRequest(`/api/admin/expenses/${id}`, "DELETE").catch(() => {});
     }
     showToast(`Spesa #${id} eliminata`);
     loadExpenses();
@@ -1726,7 +1821,15 @@ async function loadInsights() {
       url += `&start_date=${state.customStartDate}&end_date=${state.customEndDate}`;
     }
 
-    const res = await apiRequest(url);
+    let res;
+    if (SB()) {
+      const { startDate, endDate } = computeDateRange(state.period, state.customStartDate, state.customEndDate);
+      res = await window.TavolaraSupabase.getInsightsData({
+        startDate, endDate, color: state.insightsColorFilter, size: state.insightsSizeFilter
+      });
+    } else {
+      res = await apiRequest(url);
+    }
     state.insightsData = res;
 
     // 1. Color Stats
@@ -1940,7 +2043,7 @@ async function loadSociProfit() {
       try {
         res = await window.TavolaraSupabase.getPartnersProfit(state.period, state.customStartDate, state.customEndDate, palaRatio, leoRatio);
       } catch (sbErr) {
-        console.warn("[Admin] Supabase getPartnersProfit error, fallback:", sbErr);
+        throw sbErr;
       }
     }
 
@@ -2349,7 +2452,7 @@ async function loadOrders() {
           search: state.ordersSearchQuery
         });
       } catch (sbErr) {
-        console.warn("[Admin] Supabase getOrders error, fallback:", sbErr);
+        throw sbErr;
       }
     }
 
@@ -2444,10 +2547,10 @@ function renderOrdersTable(orders) {
           try {
             await window.TavolaraSupabase.updateOrderStatus(orderId, newStatus);
           } catch (sbErr) {
-            console.warn("[Admin] Supabase updateOrderStatus fallback:", sbErr);
+            throw sbErr;
           }
         }
-        await apiRequest(`/api/admin/orders/${orderId}/status`, "PATCH", { status: newStatus });
+        if (!SB()) await apiRequest(`/api/admin/orders/${orderId}/status`, "PATCH", { status: newStatus });
         showToast(`Stato ordine #${orderId} aggiornato a '${newStatus}'`);
         await loadOverview();
         await loadIncomes();
@@ -2468,10 +2571,10 @@ function renderOrdersTable(orders) {
           try {
             await window.TavolaraSupabase.syncOrderToIncome(orderId);
           } catch (sbErr) {
-            console.warn("[Admin] Supabase syncOrderToIncome fallback:", sbErr);
+            throw sbErr;
           }
         }
-        await apiRequest(`/api/admin/incomes/sync-order/${orderId}`, "POST");
+        if (!SB()) await apiRequest(`/api/admin/incomes/sync-order/${orderId}`, "POST");
         showToast(`Ordine #${orderId} sincronizzato nell'Attivo`);
         btn.textContent = "✓ Sincronizzato";
         await loadOverview();
@@ -2490,8 +2593,12 @@ function renderOrdersTable(orders) {
 // ---------------------------------------------------------------------------
 async function loadConfig() {
   try {
-    const cfgRes = await apiRequest("/api/admin/config");
-    state.config = cfgRes.config || {};
+    if (SB()) {
+      state.config = (await window.TavolaraSupabase.getConfig()) || {};
+    } else {
+      const cfgRes = await apiRequest("/api/admin/config");
+      state.config = cfgRes.config || {};
+    }
 
     document.getElementById("cfg-shirt-price").value = state.config.shirt_price || "";
     document.getElementById("cfg-shipping-locker").value = state.config.shipping_locker || "";
@@ -2503,8 +2610,12 @@ async function loadConfig() {
     document.getElementById("cfg-bank-name").value = state.config.bank_name || "";
 
     // Load variants
-    const varRes = await apiRequest("/api/admin/variants");
-    state.variants = varRes.variants || [];
+    if (SB()) {
+      state.variants = await window.TavolaraSupabase.getAdminVariants();
+    } else {
+      const varRes = await apiRequest("/api/admin/variants");
+      state.variants = varRes.variants || [];
+    }
     renderVariantsTable(state.variants);
 
   } catch (err) {
@@ -2546,9 +2657,10 @@ function renderVariantsTable(variants) {
   tbody.querySelectorAll(".btn-toggle-variant").forEach(btn => {
     btn.addEventListener("click", async () => {
       const varId = btn.dataset.id;
-      const currentAvail = btn.dataset.avail === "1";
+      const currentAvail = btn.dataset.avail === "1" || btn.dataset.avail === "true";
       try {
-        await apiRequest(`/api/admin/variants/${varId}`, "PATCH", { is_available: !currentAvail });
+        if (SB()) await window.TavolaraSupabase.updateVariantAvailability(varId, !currentAvail);
+        else await apiRequest(`/api/admin/variants/${varId}`, "PATCH", { is_available: !currentAvail });
         showToast("Disponibilità taglia aggiornata");
         loadConfig();
       } catch (err) {
@@ -2562,7 +2674,8 @@ function renderVariantsTable(variants) {
       const varId = inp.dataset.id;
       const newQty = parseInt(inp.value) || 0;
       try {
-        await apiRequest(`/api/admin/variants/${varId}`, "PATCH", { stock_qty: newQty });
+        if (SB()) await window.TavolaraSupabase.updateVariantStock(varId, newQty);
+        else await apiRequest(`/api/admin/variants/${varId}`, "PATCH", { stock_qty: newQty });
         showToast("Giacenza stock aggiornata");
       } catch (err) {
         showToast(err.message, "error");
@@ -2577,43 +2690,25 @@ function renderVariantsTable(variants) {
 async function loadExcelStatus() {
   try {
     let res = null;
-    try {
+    if (SB()) {
+      const cfg = (await window.TavolaraSupabase.getConfig()) || {};
+      state.config = { ...state.config, ...cfg };
+      const linked = Boolean(cfg.excel_google_drive_url);
+      res = {
+        is_connected: linked,
+        file_name: linked ? "Excel su Google Drive" : "Nessun Excel collegato",
+        file_path: cfg.excel_google_drive_url || "Incolla il link del file Google Drive qui sotto",
+        last_synced: cfg.excel_last_synced || "",
+        orders_count: parseInt(cfg.excel_rows_count || "0", 10),
+        total_revenue: parseFloat(cfg.excel_total_revenue || "0"),
+        google_drive_url: cfg.excel_google_drive_url || ""
+      };
+    } else try {
       res = await apiRequest("/api/admin/excel/status");
     } catch (e) {
-      console.warn("[Admin] Local excel status API fallback to Supabase:", e);
+      console.info("[Admin] Stato Excel non disponibile:", e.message);
     }
 
-    if (!res || !res.orders_count) {
-      if (window.TavolaraSupabase && window.TavolaraSupabase.isConfigured()) {
-        try {
-          const cfg = await window.TavolaraSupabase.getConfig();
-          const ordRes = await window.TavolaraSupabase.getOrders();
-          const orders = ordRes?.orders || [];
-          const excelOrders = orders.filter(o => (o.order_number || "").startsWith("EXCEL-"));
-          const count = excelOrders.length || orders.length || parseInt(cfg?.excel_rows_count || "59", 10);
-          const rev = excelOrders.reduce((s, o) => s + (parseFloat(o.total_amount) || 0), 0) || parseFloat(cfg?.excel_total_revenue || "1475.00");
-          const costs = count * 12.0;
-          const profit = rev - costs;
-          res = {
-            is_connected: true,
-            is_up_to_date: true,
-            file_name: cfg?.excel_file_name || "tavolara_ordini_live.xlsx",
-            file_path: cfg?.excel_file_path || "data/tavolara_ordini_live.xlsx",
-            last_synced: cfg?.excel_last_synced || new Date().toISOString(),
-            orders_count: count,
-            total_shirts: count,
-            total_revenue: rev,
-            total_costs: costs,
-            total_profit: profit,
-            pala_profit: Math.round(profit * 0.5 * 100) / 100,
-            bizz_profit: Math.round(profit * 0.5 * 100) / 100,
-            google_drive_url: cfg?.excel_google_drive_url || ""
-          };
-        } catch (sbErr) {
-          console.warn("[Admin] Supabase config fallback failed:", sbErr);
-        }
-      }
-    }
     if (!res) return;
 
     state.excelStatus = res;
@@ -2631,7 +2726,12 @@ async function loadExcelStatus() {
     // Update top header button
     const headerLabel = document.getElementById("header-excel-label");
     const headerDot = document.getElementById("header-excel-dot");
-    if (headerLabel) headerLabel.textContent = `Excel: ${res.orders_count} Ordini`;
+    if (headerLabel) {
+      const t = res.last_synced ? new Date(res.last_synced).toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" }) : "";
+      headerLabel.textContent = res.is_connected
+        ? `Excel: ${res.orders_count} ordini${t ? " · " + t : ""}`
+        : "Collega Excel";
+    }
     if (headerDot) headerDot.style.background = res.is_connected ? "#059669" : "#d97706";
 
     // Update modal
@@ -2710,10 +2810,20 @@ async function triggerExcelWrite() {
   }
 }
 
-function downloadLiveExcel() {
-  const token = state.token || "tavolara2026";
-  const url = `/api/admin/excel/download?token=${encodeURIComponent(token)}`;
-  window.open(url, "_blank");
+async function downloadLiveExcel() {
+  try {
+    if (SB()) state.token = (await window.TavolaraSupabase.getAccessToken()) || "";
+    const res = await fetch("/api/admin/excel/download", { headers: { "Authorization": `Bearer ${state.token}` } });
+    if (!res.ok) throw new Error(`Errore HTTP ${res.status}`);
+    const blob = await res.blob();
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "tavolara_ordini.xlsx";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  } catch (err) {
+    showToast("Download Excel non riuscito: " + err.message, "error");
+  }
 }
 
 async function uploadExcelFile(file) {
@@ -2729,7 +2839,7 @@ async function uploadExcelFile(file) {
       method: "POST",
       headers: {
         "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        "Authorization": `Bearer ${state.token}`
+        "Authorization": `Bearer ${SB() ? await window.TavolaraSupabase.getAccessToken() : state.token}`
       },
       body: buffer
     });
@@ -2811,30 +2921,71 @@ function setupSupabaseRealtime() {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Excel su Google Drive -> Supabase: sincronizzazione automatica
+// Chiunque dei due soci abbia il gestionale aperto aggiorna i dati per entrambi.
+// ---------------------------------------------------------------------------
+const DRIVE_SYNC_EVERY_MS = 3 * 60 * 1000;
+let _driveSyncTimer = null;
+let _driveSyncRunning = false;
+
+async function syncDriveExcel({ silent = true } = {}) {
+  if (!SB() || _driveSyncRunning) return;
+  const url = state.config?.excel_google_drive_url;
+  if (!url) return;
+  _driveSyncRunning = true;
+  setExcelHeaderLabel("Excel: aggiorno…", "#d97706");
+  try {
+    const res = await apiRequest("/api/admin/excel/sync-google", "POST", { url });
+    const changed = (res.created || 0) + (res.updated || 0) + (res.removed || 0);
+    if (changed > 0) {
+      showToast(`Excel aggiornato: ${res.created} nuovi, ${res.updated} modificati, ${res.removed} rimossi`);
+      refreshCurrentView();
+    } else if (!silent) {
+      showToast("Excel già allineato, nessuna modifica");
+    }
+    await loadExcelStatus();
+  } catch (err) {
+    setExcelHeaderLabel("Excel: errore sync", "#dc2626");
+    if (!silent) showToast("Sincronizzazione Excel non riuscita: " + err.message, "error");
+    console.warn("[Excel Drive] Sync non riuscita:", err);
+  } finally {
+    _driveSyncRunning = false;
+  }
+}
+
+function setExcelHeaderLabel(text, color) {
+  const headerLabel = document.getElementById("header-excel-label");
+  const headerDot = document.getElementById("header-excel-dot");
+  if (headerLabel) headerLabel.textContent = text;
+  if (headerDot && color) headerDot.style.background = color;
+}
+
+function startDriveAutoSync() {
+  if (!SB()) return;
+  syncDriveExcel();
+  if (_driveSyncTimer) return;
+  _driveSyncTimer = setInterval(() => {
+    if (!document.hidden && state.authenticated) syncDriveExcel();
+  }, DRIVE_SYNC_EVERY_MS);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && state.authenticated) syncDriveExcel();
+  });
+}
+
 let _periodicRefreshStarted = false;
 function setupPeriodicRefresh() {
   if (_periodicRefreshStarted) return;
   _periodicRefreshStarted = true;
 
-  // Auto-sync e aggiornamento periodico continuo ogni 10 secondi
-  setInterval(async () => {
-    if (!document.hidden && (state.token || (window.TavolaraSupabase && window.TavolaraSupabase.isConfigured()))) {
-      await loadExcelStatus().catch(() => {});
-      refreshCurrentView();
-    }
-  }, 10000);
+  // Gli aggiornamenti arrivano in tempo reale da Supabase; questo è solo un controllo di sicurezza
+  setInterval(() => {
+    if (!document.hidden && state.authenticated) refreshCurrentView();
+  }, 60000);
 
-  // Ricarica immediata automatica al ritorno sulla scheda
+  // Ricarica al ritorno sulla scheda (es. telefono sbloccato)
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) {
-      loadExcelStatus().catch(() => {});
-      refreshCurrentView();
-    }
-  });
-
-  window.addEventListener("focus", () => {
-    loadExcelStatus().catch(() => {});
-    refreshCurrentView();
+    if (!document.hidden && state.authenticated) refreshCurrentView();
   });
 }
 
@@ -2845,8 +2996,62 @@ async function loadInitialData() {
     setupSupabaseRealtime();
   }
   setupPeriodicRefresh();
-  loadExcelStatus();
+  await loadExcelStatus();
+  startDriveAutoSync();
   switchView("overview");
+}
+
+// Export CSV (Excel/Numbers: separatore ";" + BOM UTF-8), sempre dai dati live di Supabase
+const LEGACY_EXPORT_URLS = {
+  incomes: "/api/admin/financial/export-csv?type=incomes",
+  expenses: "/api/admin/financial/export-csv?type=expenses",
+  insights_matrix: "/api/admin/financial/export-csv?type=insights_matrix",
+  orders: "/api/admin/export-csv",
+  partners: "/api/admin/financial/export-csv?type=partners"
+};
+
+async function exportCsv(type) {
+  if (!SB()) {
+    window.location.href = LEGACY_EXPORT_URLS[type];
+    return;
+  }
+  try {
+    const T = window.TavolaraSupabase;
+    let rows = [];
+    if (type === "incomes") rows = (await T.getIncomes({ status: "all" }))?.incomes || [];
+    else if (type === "expenses") rows = (await T.getExpenses({}))?.expenses || [];
+    else if (type === "orders") rows = ((await T.getOrders())?.orders || []).map(o => {
+      const { order_items, items, order_token, ...rest } = o;
+      const list = items || order_items || [];
+      return { ...rest, articoli: list.map(i => `${i.quantity}x ${i.color_name || i.color} ${i.size}`).join(", ") };
+    });
+    else if (type === "insights_matrix") {
+      const m = state.insightsData?.size_stats?.cross_matrix;
+      rows = m ? [...m.rows, m.total_row] : [];
+    } else if (type === "partners") {
+      const d = state.sociData || {};
+      rows = Array.isArray(d.orders) ? d.orders : [d.summary || d];
+    }
+    if (!rows.length) {
+      showToast("Nessun dato da esportare", "error");
+      return;
+    }
+    const cols = [...new Set(rows.flatMap(r => Object.keys(r).filter(k => r[k] === null || typeof r[k] !== "object")))];
+    const esc = (v) => {
+      if (v === null || v === undefined) return "";
+      const str = typeof v === "number" ? String(v).replace(".", ",") : String(v);
+      return /[";\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
+    };
+    const csv = "\ufeff" + [cols.join(";"), ...rows.map(r => cols.map(c => esc(r[c])).join(";"))].join("\r\n");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    a.download = `tavolara_${type}_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    showToast("Export CSV scaricato");
+  } catch (err) {
+    showToast("Export non riuscito: " + err.message, "error");
+  }
 }
 
 function updateSupabaseStatusBadge() {
@@ -2886,9 +3091,11 @@ document.addEventListener("DOMContentLoaded", () => {
   const handleLoginSubmit = (e) => {
     if (e) e.preventDefault();
     const pwdInput = document.getElementById("admin-pwd");
-    const pwd = pwdInput ? pwdInput.value.trim() : "";
+    const emailInput = document.getElementById("admin-email");
+    const pwd = pwdInput ? pwdInput.value : "";
+    const email = emailInput ? emailInput.value.trim() : "";
     if (pwd) {
-      login(pwd);
+      login(email, pwd);
     }
   };
   document.getElementById("login-form")?.addEventListener("submit", handleLoginSubmit);
@@ -3030,10 +3237,14 @@ document.addEventListener("DOMContentLoaded", () => {
       btnGoogle.textContent = "Sincronizzo...";
       try {
         const res = await apiRequest("/api/admin/excel/sync-google", "POST", { url });
-        showToast(`✓ Google Drive sincronizzato! ${res.orders_synced} ordini importati.`);
+        if (SB()) {
+          showToast(`✓ Excel collegato: ${res.orders_in_file} ordini nel file (${res.created} nuovi, ${res.updated} aggiornati, ${res.removed} rimossi)`);
+          startDriveAutoSync();
+        } else {
+          showToast(`✓ Google Drive sincronizzato! ${res.orders_synced} ordini importati.`);
+        }
         loadExcelStatus();
-        loadOverview();
-        if (state.currentView !== "overview") refreshCurrentView();
+        refreshCurrentView();
       } catch (err) {
         showToast(`Errore Google Drive: ${err.message}`, "error");
       } finally {
@@ -3096,7 +3307,7 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   document.getElementById("btn-export-incomes-csv")?.addEventListener("click", () => {
-    window.location.href = "/api/admin/financial/export-csv?type=incomes";
+    exportCsv("incomes");
   });
 
   // 8. Expenses View Buttons & Category Switcher
@@ -3135,7 +3346,7 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   document.getElementById("btn-export-expenses-csv")?.addEventListener("click", () => {
-    window.location.href = "/api/admin/financial/export-csv?type=expenses";
+    exportCsv("expenses");
   });
 
   // 9. Insights Filter Switchers
@@ -3158,7 +3369,7 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   document.getElementById("btn-export-matrix-csv")?.addEventListener("click", () => {
-    window.location.href = "/api/admin/financial/export-csv?type=insights_matrix";
+    exportCsv("insights_matrix");
   });
 
   // 10. Orders Filters & Actions
@@ -3177,7 +3388,7 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   document.getElementById("btn-export-orders-csv")?.addEventListener("click", () => {
-    window.location.href = "/api/admin/export-csv";
+    exportCsv("orders");
   });
 
   // 10B. Partner Profit Sharing (Utile Soci) Listeners
@@ -3197,7 +3408,7 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   document.getElementById("btn-export-soci-csv")?.addEventListener("click", () => {
-    window.location.href = "/api/admin/financial/export-csv?type=partners";
+    exportCsv("partners");
   });
 
   document.getElementById("btn-print-soci")?.addEventListener("click", () => {
@@ -3221,12 +3432,14 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("form-config-prices")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     try {
-      await apiRequest("/api/admin/config", "PUT", {
+      const prices = {
         shirt_price: document.getElementById("cfg-shirt-price").value,
         shipping_locker: document.getElementById("cfg-shipping-locker").value,
         shipping_home: document.getElementById("cfg-shipping-home").value,
         shipping_hand: document.getElementById("cfg-shipping-hand").value
-      });
+      };
+      if (SB()) await window.TavolaraSupabase.updateConfig(prices);
+      else await apiRequest("/api/admin/config", "PUT", prices);
       showToast("Prezzi e tariffe salvati con successo");
     } catch (err) {
       showToast(err.message, "error");
@@ -3236,11 +3449,13 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("form-config-bank")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     try {
-      await apiRequest("/api/admin/config", "PUT", {
+      const bank = {
         bank_holder: document.getElementById("cfg-bank-holder").value,
         bank_iban: document.getElementById("cfg-bank-iban").value,
         bank_name: document.getElementById("cfg-bank-name").value
-      });
+      };
+      if (SB()) await window.TavolaraSupabase.updateConfig(bank);
+      else await apiRequest("/api/admin/config", "PUT", bank);
       showToast("Coordinate bancarie salvate con successo");
     } catch (err) {
       showToast(err.message, "error");
@@ -3251,8 +3466,10 @@ document.addEventListener("DOMContentLoaded", () => {
     e.preventDefault();
     const newPwd = document.getElementById("new-admin-pwd").value;
     try {
-      await apiRequest("/api/admin/change-password", "POST", { new_password: newPwd });
-      showToast("Password amministratore modificata con successo");
+      if (newPwd.length < 10) throw new Error("La password deve avere almeno 10 caratteri.");
+      if (SB()) await window.TavolaraSupabase.changeOwnPassword(newPwd);
+      else await apiRequest("/api/admin/change-password", "POST", { new_password: newPwd });
+      showToast("La tua password è stata modificata");
       document.getElementById("new-admin-pwd").value = "";
     } catch (err) {
       showToast(err.message, "error");

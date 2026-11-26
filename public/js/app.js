@@ -638,21 +638,28 @@ dom.btnSubmitOrder.addEventListener("click", async () => {
       try {
         data = await window.TavolaraSupabase.submitOrder(payload);
       } catch (err) {
-        console.warn("[App] Supabase order submission error, fallback to API:", err);
+        // Errore di validazione (es. variante esaurita): mostralo, non ritentare altrove
+        if (err.isValidation) throw err;
+        console.warn("[App] Supabase non raggiungibile, invio tramite server:", err);
       }
     }
 
     if (!data) {
+      // Il server inoltra a Supabase: l'ordine finisce sempre nello stesso database
       const res = await fetch("/api/orders", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload)
       });
       data = await res.json();
+      if (data && data.order && !data.order_number && window.TavolaraSupabase) {
+        data = window.TavolaraSupabase.formatOrderResult(data, null);
+      }
     }
 
     if (data && data.success) {
       state.orderConfirmedData = data;
+
       // Update browser URL without reload so user can refresh/bookmark
       const newUrl = `${window.location.origin}/ordine/${data.order_token}`;
       window.history.pushState({ order_token: data.order_token }, "", newUrl);

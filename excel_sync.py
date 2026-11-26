@@ -12,8 +12,20 @@ import ssl
 import urllib.request
 import re
 import shutil
+import threading
 from datetime import datetime, timezone
 from database import get_db
+import supabase_rest
+
+# Token Supabase dell'admin che ha avviato la sincronizzazione manuale.
+# Il watcher automatico non ha token: quindi NON scrive mai su Supabase da solo.
+_ctx = threading.local()
+
+def set_user_token(token):
+    _ctx.user_token = token
+
+def get_user_token():
+    return getattr(_ctx, "user_token", None)
 
 def safe_int(v, default=1):
     try:
@@ -46,310 +58,8 @@ def normalize_date_str(val, default_date=None):
     return s[:10] if len(s) >= 10 else default_date
 
 def read_supabase_env():
-    """Safely reads Supabase credentials from local .env."""
-    env_file = os.path.join(os.path.dirname(__file__), ".env")
-    cfg = {
-        "supabase_url": "",
-        "supabase_anon_key": "",
-        "supabase_admin_email": "admin@tavolarawear.it",
-        "supabase_admin_password": "tavolara2026",
-        "is_configured": False
-    }
-    if not os.path.isfile(env_file):
-        return cfg
-    try:
-        with open(env_file, "r", encoding="utf-8") as f:
-            for line in f:
-                line = line.strip()
-                if not line or line.startswith("#"):
-                    continue
-                if "=" in line:
-                    k, v = line.split("=", 1)
-                    k = k.strip()
-                    v = v.strip().strip('"').strip("'")
-                    if k == "SUPABASE_URL":
-                        cfg["supabase_url"] = v
-                    elif k == "SUPABASE_ANON_KEY":
-                        if "service_role" not in v.lower():
-                            cfg["supabase_anon_key"] = v
-                    elif k == "SUPABASE_ADMIN_EMAIL":
-                        cfg["supabase_admin_email"] = v
-                    elif k == "SUPABASE_ADMIN_PASSWORD":
-                        cfg["supabase_admin_password"] = v
-        cfg["is_configured"] = bool(cfg["supabase_url"] and cfg["supabase_anon_key"])
-    except Exception as e:
-        print("[Excel Sync] Errore lettura .env:", e)
-    return cfg
-
-def sync_excel_to_supabase(parsed_orders, total_turnover, total_costs, total_shirts, excel_path, mtime, filename):
-    """
-    Synchronizes parsed Excel orders, items, transactions (Attivo), and expenses (Passivo)
-    into the cloud Supabase database for Tavolara Wear.
-    """
-    cfg = read_supabase_env()
-    if not cfg["is_configured"]:
-        return {"success": False, "message": "Supabase non configurato in .env"}
-
-    ctx = ssl.create_default_context()
-    ctx.check_hostname = False
-    ctx.verify_mode = ssl.CERT_NONE
-
-    url_base = cfg["supabase_url"]
-    anon_key = cfg["supabase_anon_key"]
-    admin_email = cfg.get("supabase_admin_email", "admin@tavolarawear.it")
-    admin_pwd = cfg.get("supabase_admin_password", "tavolara2026")
-
-    # 1. Login to Supabase as admin
-    auth_req = urllib.request.Request(
-        f"{url_base}/auth/v1/token?grant_type=password",
-        data=json.dumps({"email": admin_email, "password": admin_pwd}).encode("utf-8"),
-        headers={"apikey": anon_key, "Content-Type": "application/json"}
-    )
-    with urllib.request.urlopen(auth_req, context=ctx) as r:
-        auth_data = json.loads(r.read().decode())
-    token = auth_data["access_token"]
-    headers = {
-        "apikey": anon_key,
-        "Authorization": f"Bearer {token}",
-        "Content-Type": "application/json"
-    }
-
-    # 2. Get variants map
-    v_req = urllib.request.Request(f"{url_base}/rest/v1/product_variants?select=id,color_code,size", headers=headers)
-    with urllib.request.urlopen(v_req, context=ctx) as r:
-        variants = json.loads(r.read().decode())
-    variant_map = {(v["color_code"], v["size"]): v["id"] for v in variants}
-
-    # 3. Clean up previous EXCEL- records while preserving verified payment statuses
-    preserved_statuses = {}
-    try:
-        get_txs = urllib.request.Request(f"{url_base}/rest/v1/transactions?select=reference,status", headers=headers)
-        with urllib.request.urlopen(get_txs, context=ctx) as r:
-            existing_txs = json.loads(r.read().decode())
-            for t in existing_txs:
-                if t.get("reference") and t.get("status"):
-                    preserved_statuses[t["reference"]] = t["status"]
-    except Exception:
-        pass
-
-    get_old = urllib.request.Request(f"{url_base}/rest/v1/orders?order_number=like.EXCEL-*&select=id", headers=headers)
-    with urllib.request.urlopen(get_old, context=ctx) as r:
-        old_orders = json.loads(r.read().decode())
-    old_ids = [str(o["id"]) for o in old_orders]
-
-    if old_ids:
-        ids_str = ",".join(old_ids)
-        urllib.request.urlopen(urllib.request.Request(f"{url_base}/rest/v1/order_items?order_id=in.({ids_str})", headers=headers, method="DELETE"), context=ctx)
-        urllib.request.urlopen(urllib.request.Request(f"{url_base}/rest/v1/transactions?order_id=in.({ids_str})", headers=headers, method="DELETE"), context=ctx)
-        urllib.request.urlopen(urllib.request.Request(f"{url_base}/rest/v1/orders?id=in.({ids_str})", headers=headers, method="DELETE"), context=ctx)
-
-    urllib.request.urlopen(urllib.request.Request(f"{url_base}/rest/v1/expenses?notes=like.*Excel-Sync*", headers=headers, method="DELETE"), context=ctx)
-
-    now_iso = datetime.now(timezone.utc).isoformat()
-
-    # 4. Prepare and insert orders batch
-    orders_payload = []
-    for o in parsed_orders:
-        num = o["num"]
-        order_num_str = f"EXCEL-{num:03d}"
-        parts = o["cliente"].split(maxsplit=1)
-        first_name = parts[0]
-        last_name = parts[1] if len(parts) > 1 else ""
-        clean_last = last_name.lower().replace(" ", "")
-        email = f"{first_name.lower()}.{clean_last}@tavolarawear.it"
-        
-        prev_st = preserved_statuses.get(order_num_str)
-        is_paid = o["is_pagato"] or (prev_st == "Incassata")
-        status = "Ordine pagato" if is_paid else ("Ordine confermato" if prev_st == "Confermata" else "Ordine da pagare")
-        payment_status = "pagato" if is_paid else "da_pagare"
-        delivery_method = "home" if o["indirizzo"] else "hand"
-
-        orders_payload.append({
-            "order_number": order_num_str,
-            "order_token": order_num_str,
-            "customer_first_name": first_name,
-            "customer_last_name": last_name,
-            "customer_email": email,
-            "customer_phone": o["telefono"],
-            "delivery_method": delivery_method,
-            "delivery_address": o["indirizzo"],
-            "delivery_zip": o["cap"],
-            "delivery_city": o["citta"],
-            "delivery_province": o["provincia"],
-            "shirt_price": o["prezzo_unit"],
-            "shipping_cost": o["sped_addeb"],
-            "discount_amount": 0.0,
-            "total_amount": o["incasso_prev"],
-            "payment_method": "bonifico",
-            "wire_causale": f"TAVOLARA WEAR - {o['cliente'].upper()} - {order_num_str}",
-            "status": status,
-            "payment_status": payment_status,
-            "privacy_accepted": True,
-            "privacy_timestamp": f"{o['date']}T10:00:00Z",
-            "delivery_notes": f"[Excel-Sync] Utile riga: {o['utile']:.2f} €. {o['note']}".strip(),
-            "created_at": f"{o['date']}T10:00:00Z",
-            "updated_at": now_iso
-        })
-
-    post_ord = urllib.request.Request(
-        f"{url_base}/rest/v1/orders",
-        data=json.dumps(orders_payload).encode("utf-8"),
-        headers={**headers, "Prefer": "return=representation"},
-        method="POST"
-    )
-    with urllib.request.urlopen(post_ord, context=ctx) as r:
-        created_orders = json.loads(r.read().decode())
-
-    order_map = {o["order_number"]: o["id"] for o in created_orders}
-
-    # 5. Prepare and insert order items & transactions (Attivo)
-    items_payload = []
-    tx_payload = []
-    for o in parsed_orders:
-        order_num_str = f"EXCEL-{o['num']:03d}"
-        order_id = order_map.get(order_num_str)
-        if not order_id:
-            continue
-        var_id = variant_map.get((o["color_code"], o["size_code"]))
-
-        items_payload.append({
-            "order_id": order_id,
-            "product_id": 1,
-            "variant_id": var_id,
-            "product_name": "T-shirt Tavolara Wear",
-            "color": "Bianca" if o["color_code"] == "white" else "Blu",
-            "color_code": o["color_code"],
-            "size": o["size_code"],
-            "quantity": o["qty"],
-            "unit_price": o["prezzo_unit"],
-            "total_price": o["incasso_prev"],
-            "created_at": f"{o['date']}T10:00:00Z"
-        })
-
-        tx_status = preserved_statuses.get(order_num_str) or ("Incassata" if o["is_pagato"] else "In attesa")
-        tx_payload.append({
-            "type": "incasso",
-            "order_id": order_id,
-            "description": f"Ordine #{o['num']} — {o['cliente']} ({o['color_label']} {o['size_code']})",
-            "amount": o["incasso_prev"],
-            "date": o["date"],
-            "payment_method": "Bonifico bancario",
-            "status": tx_status,
-            "reference": order_num_str,
-            "notes": f"[Excel-Sync] Utile riga: {o['utile']:.2f} €. {o['note']}".strip(),
-            "created_at": f"{o['date']}T10:00:00Z",
-            "updated_at": now_iso
-        })
-
-    if items_payload:
-        post_items = urllib.request.Request(
-            f"{url_base}/rest/v1/order_items",
-            data=json.dumps(items_payload).encode("utf-8"),
-            headers=headers,
-            method="POST"
-        )
-        urllib.request.urlopen(post_items, context=ctx)
-
-    if tx_payload:
-        post_tx = urllib.request.Request(
-            f"{url_base}/rest/v1/transactions",
-            data=json.dumps(tx_payload).encode("utf-8"),
-            headers=headers,
-            method="POST"
-        )
-        urllib.request.urlopen(post_tx, context=ctx)
-
-    # 6. Expenses (Passivo)
-    tot_shirt_cost = sum(o["costo_magl"] for o in parsed_orders)
-    exp_payload = []
-    if tot_shirt_cost > 0:
-        exp_payload.append({
-            "category_code": "magliette",
-            "description": f"Produzione stock {total_shirts} T-shirt Tavolara Wear",
-            "amount": tot_shirt_cost,
-            "date": parsed_orders[0]["date"],
-            "quantity": total_shirts,
-            "unit_cost": 12.00,
-            "supplier": "Manifattura Tessile Tavolara",
-            "notes": f"[Excel-Sync] Costo base magliette da foglio Excel (12 € × {total_shirts} capi)",
-            "created_at": now_iso,
-            "updated_at": now_iso
-        })
-
-    tot_ship_cost = sum(o["costo_sped"] for o in parsed_orders)
-    if tot_ship_cost > 0:
-        exp_payload.append({
-            "category_code": "trasporto",
-            "description": "Spese di spedizione ordini novembre-dicembre",
-            "amount": tot_ship_cost,
-            "date": parsed_orders[0]["date"],
-            "carrier": "Corriere espresso",
-            "shipment_count": len(parsed_orders),
-            "shipment_type": "cumulativa",
-            "notes": "[Excel-Sync] Costi spedizione aggregati dal foglio Excel",
-            "created_at": now_iso,
-            "updated_at": now_iso
-        })
-
-    tot_other_exp = sum(o["altre_spese"] for o in parsed_orders)
-    if tot_other_exp > 0:
-        exp_payload.append({
-            "category_code": "prove",
-            "description": "Altre spese operative e di sviluppo",
-            "amount": tot_other_exp,
-            "date": parsed_orders[0]["date"],
-            "proof_type": "Spese varie",
-            "notes": "[Excel-Sync] Altre spese dal foglio Excel",
-            "created_at": now_iso,
-            "updated_at": now_iso
-        })
-
-    if exp_payload:
-        post_exp = urllib.request.Request(
-            f"{url_base}/rest/v1/expenses",
-            data=json.dumps(exp_payload).encode("utf-8"),
-            headers=headers,
-            method="POST"
-        )
-        urllib.request.urlopen(post_exp, context=ctx)
-
-    # 7. Metadata in config
-    tot_profit = round(total_turnover - total_costs, 2)
-    half_profit = round(tot_profit / 2.0, 2)
-
-    config_updates = [
-        {"key": "excel_linked", "value": "1", "updated_at": now_iso},
-        {"key": "excel_file_name", "value": filename, "updated_at": now_iso},
-        {"key": "excel_last_mtime", "value": str(mtime), "updated_at": now_iso},
-        {"key": "excel_last_synced", "value": now_iso, "updated_at": now_iso},
-        {"key": "excel_rows_count", "value": str(len(parsed_orders)), "updated_at": now_iso},
-        {"key": "excel_total_shirts", "value": str(total_shirts), "updated_at": now_iso},
-        {"key": "excel_total_revenue", "value": f"{total_turnover:.2f}", "updated_at": now_iso},
-        {"key": "excel_total_costs", "value": f"{total_costs:.2f}", "updated_at": now_iso},
-        {"key": "excel_total_profit", "value": f"{tot_profit:.2f}", "updated_at": now_iso},
-        {"key": "excel_partner_pala", "value": f"{half_profit:.2f}", "updated_at": now_iso},
-        {"key": "excel_partner_bizz", "value": f"{half_profit:.2f}", "updated_at": now_iso}
-    ]
-
-    post_cfg = urllib.request.Request(
-        f"{url_base}/rest/v1/config?on_conflict=key",
-        data=json.dumps(config_updates).encode("utf-8"),
-        headers={**headers, "Prefer": "resolution=merge-duplicates"},
-        method="POST"
-    )
-    urllib.request.urlopen(post_cfg, context=ctx)
-
-    print(f"[Excel Sync] Supabase sincronizzato con successo ({len(created_orders)} ordini)")
-    return {
-        "success": True,
-        "orders_synced": len(created_orders),
-        "expenses_synced": len(exp_payload)
-    }
-
-DEFAULT_EXCEL_PATH = os.path.join(os.path.dirname(__file__), "data", "tavolara_ordini_live.xlsx")
-DOWNLOADS_PATH = os.path.expanduser("~/Downloads/tavolr ordini novembredicembre2026 2.xlsx")
-FALLBACK_DOWNLOADS_PATH = os.path.expanduser("~/Downloads/tavolr ordini novembredicembre2026.xlsx")
-ICLOUD_TAVOLARA_PATH = os.path.expanduser("~/Library/Mobile Documents/com~apple~CloudDocs/TAVOLARA/tavolr ordini novembredicembre2026.xlsx")
+    """URL + chiave anon di Supabase (nessuna password salvata nel codice)."""
+    return supabase_rest.read_env()
 
 def get_live_excel_path():
     if os.environ.get("VERCEL"):
@@ -390,10 +100,10 @@ def normalize_size(size_raw):
     if not size_raw:
         return "M"
     s = str(size_raw).strip().upper()
-    if "XXL" in s or "2XL" in s:
-        return "XXL"
     if "XXXL" in s or "3XL" in s:
         return "3XL"
+    if "XXL" in s or "2XL" in s:
+        return "XXL"
     if "XL" in s:
         return "XL"
     if "L" in s:
@@ -403,6 +113,151 @@ def normalize_size(size_raw):
     if "S" in s:
         return "S"
     return "M"
+
+# Colonne riconosciute dal NOME dell'intestazione (funziona con il vecchio e il nuovo file,
+# e continua a funzionare se aggiungete, togliete o spostate colonne).
+_HEADER_KEYS = [
+    ("num", ("n. ordine", "n ordine", "n°", "numero")),
+    ("date", ("data",)),
+    ("cliente", ("cliente",)),
+    ("telefono", ("telefono", "cellulare")),
+    ("colore", ("colore",)),
+    ("taglia", ("taglia",)),
+    ("qty", ("quantit",)),
+    ("prezzo_unit", ("prezzo unitario", "prezzo")),
+    ("sped_addeb", ("spedizione addebitata",)),
+    ("incasso_prev", ("incasso previsto", "incasso")),
+    ("costo_unit", ("costo unitario",)),
+    ("costo_magl", ("costo magliette",)),
+    ("costo_sped", ("costo spedizione",)),
+    ("altre_spese", ("altre spese",)),
+    ("utile", ("utile",)),
+    ("pagato", ("pagamento ricevuto", "pagato", "pagamento")),
+    ("indirizzo", ("indirizzo",)),
+    ("cap", ("cap",)),
+    ("citta", ("città", "citta")),
+    ("provincia", ("provincia",)),
+    ("tipo_sped", ("tipo spedizione", "metodo spedizione")),
+    ("note", ("note",)),
+]
+
+
+def _map_headers(row):
+    """Ritorna {campo: indice_colonna} se la riga è l'intestazione (contiene 'Cliente')."""
+    cells = [str(c).strip().lower() if c is not None else "" for c in row]
+    if "cliente" not in cells:
+        return None
+    mapping = {}
+    for field, keys in _HEADER_KEYS:
+        for idx, cell in enumerate(cells):
+            if not cell or idx in mapping.values():
+                continue
+            # "cap" e "data" devono essere esatti, gli altri possono iniziare con la chiave
+            if any(cell == k or (len(k) > 4 and cell.startswith(k)) for k in keys):
+                mapping[field] = idx
+                break
+    return mapping
+
+
+def parse_excel_orders(excel_path):
+    """Legge il foglio ordini Tavolara. Ritorna (lista_ordini, messaggio_errore)."""
+    try:
+        wb = openpyxl.load_workbook(excel_path, read_only=True, data_only=True)
+        sheet = None
+        for sname in wb.sheetnames:
+            if "ordin" in sname.lower():
+                sheet = wb[sname]
+                break
+        if sheet is None:
+            sheet = wb[wb.sheetnames[0]]
+    except Exception as e:
+        return None, f"Impossibile leggere il file Excel: {str(e)}"
+
+    rows = sheet.iter_rows(values_only=True)
+    cols = None
+    for i, row in enumerate(rows):
+        cols = _map_headers(row)
+        if cols or i > 30:
+            break
+    if not cols or "cliente" not in cols:
+        wb.close()
+        return None, "Nel file non trovo la riga di intestazione con la colonna 'Cliente'."
+
+    def cell(r, field):
+        idx = cols.get(field)
+        return r[idx] if idx is not None and idx < len(r) else None
+
+    parsed_orders = []
+    consecutive_empty = 0
+    for r in rows:
+        cliente = cell(r, "cliente")
+        if cliente is None or str(cliente).strip() == "":
+            consecutive_empty += 1
+            if consecutive_empty >= 15:
+                break
+            continue
+        cliente_raw = str(cliente).strip()
+        if cliente_raw.lower() in ["cliente", "cliente:", "totale", "totali"]:
+            continue
+        consecutive_empty = 0
+
+        num = safe_int(cell(r, "num"), len(parsed_orders) + 1)
+        date_str = normalize_date_str(cell(r, "date"), default_date=None)
+        color_code, color_label = normalize_color(cell(r, "colore"))
+        size_code = normalize_size(cell(r, "taglia"))
+        qty = safe_int(cell(r, "qty"), 1)
+        if qty <= 0:
+            qty = 1
+
+        incasso_prev = safe_float(cell(r, "incasso_prev"), 25.0 * qty)
+        prezzo_unit = safe_float(cell(r, "prezzo_unit"), round(incasso_prev / qty, 2))
+        sped_addeb = safe_float(cell(r, "sped_addeb"), 0.0)
+        costo_unit = safe_float(cell(r, "costo_unit"), 12.0)
+        costo_magl = safe_float(cell(r, "costo_magl"), costo_unit * qty)
+        costo_sped = safe_float(cell(r, "costo_sped"), 0.0)
+        altre_spese = safe_float(cell(r, "altre_spese"), 0.0)
+        utile = safe_float(cell(r, "utile"), incasso_prev - costo_magl - costo_sped - altre_spese)
+
+        pagato_raw = cell(r, "pagato")
+        is_pagato = str(pagato_raw).strip().lower() in ["si", "sì", "yes", "true", "1", "ok", "pagato", "x", "✓", "✔"] if pagato_raw is not None else False
+
+        def txt(field):
+            v = cell(r, field)
+            if v is None:
+                return ""
+            if isinstance(v, float) and v.is_integer():
+                v = int(v)
+            return str(v).strip()
+
+        parsed_orders.append({
+            "num": num,
+            "date": date_str,
+            "cliente": " ".join(w.capitalize() for w in cliente_raw.split()),
+            "telefono": txt("telefono"),
+            "color_code": color_code,
+            "color_label": color_label,
+            "size_code": size_code,
+            "qty": qty,
+            "prezzo_unit": prezzo_unit,
+            "sped_addeb": sped_addeb,
+            "incasso_prev": incasso_prev,
+            "costo_unit": costo_unit,
+            "costo_magl": costo_magl,
+            "costo_sped": costo_sped,
+            "altre_spese": altre_spese,
+            "utile": utile,
+            "is_pagato": is_pagato,
+            "indirizzo": txt("indirizzo"),
+            "cap": txt("cap"),
+            "citta": txt("citta"),
+            "provincia": txt("provincia"),
+            "tipo_spedizione": txt("tipo_sped"),
+            "note": txt("note"),
+        })
+
+    wb.close()
+    return parsed_orders, None
+
 
 def sync_excel_to_db(excel_path=None, force=False):
     """
@@ -436,103 +291,10 @@ def sync_excel_to_db(excel_path=None, force=False):
             "excel_path": excel_path
         }
 
-    # Open workbook in read_only mode (instant read)
-    try:
-        wb = openpyxl.load_workbook(excel_path, read_only=True, data_only=True)
-        sheet = None
-        for sname in wb.sheetnames:
-            if "ordin" in sname.lower():
-                sheet = wb[sname]
-                break
-        if sheet is None:
-            sheet = wb[wb.sheetnames[0]]
-    except Exception as e:
+    parsed_orders, parse_err = parse_excel_orders(excel_path)
+    if parse_err:
         conn.close()
-        return {
-            "success": False,
-            "message": f"Impossibile leggere il file Excel: {str(e)}"
-        }
-
-    # Data starts at row 10 in standard Tavolara sheet
-    min_row_num = 10
-
-    # Read data rows from min_row_num up to 507
-    parsed_orders = []
-    consecutive_empty = 0
-
-    for idx, r in enumerate(sheet.iter_rows(min_row=min_row_num, max_row=507, values_only=True)):
-        cliente = r[2] if len(r) > 2 else None
-        if cliente is not None and str(cliente).strip() != "":
-            cliente_raw = str(cliente).strip()
-            if cliente_raw.lower() in ["cliente", "cliente:", "totale", "totali"]:
-                continue
-            consecutive_empty = 0
-            num = safe_int(r[0], len(parsed_orders) + 1)
-            date_val = r[1] if len(r) > 1 and r[1] is not None else None
-            date_str = normalize_date_str(date_val, default_date="2026-11-14" if num <= 59 else None)
-
-            cliente_clean = " ".join([w.capitalize() for w in cliente_raw.split()])
-            telefono = str(r[3]).strip() if len(r) > 3 and r[3] is not None else ""
-            colore_raw = r[4] if len(r) > 4 else None
-            taglia_raw = r[5] if len(r) > 5 else None
-
-            color_code, color_label = normalize_color(colore_raw)
-            size_code = normalize_size(taglia_raw)
-
-            qty = safe_int(r[6], 1)
-            if qty <= 0: qty = 1
-
-            # Price and income
-            incasso_prev = safe_float(r[9], 25.0)
-            prezzo_unit = safe_float(r[7], (incasso_prev / qty) if qty > 0 else 25.0)
-            sped_addeb = safe_float(r[8], 0.0)
-
-            # Costs
-            costo_unit = safe_float(r[10], 12.0)
-            costo_magl = safe_float(r[11], costo_unit * qty)
-            costo_sped = safe_float(r[12], 0.0)
-            altre_spese = safe_float(r[13], 0.0)
-            utile = safe_float(r[14], incasso_prev - costo_magl - costo_sped - altre_spese)
-
-            pagato_raw = r[15] if len(r) > 15 and r[15] is not None else None
-            is_pagato = str(pagato_raw).strip().lower() in ["si", "sì", "yes", "true", "1", "ok", "pagato"]
-
-            indirizzo = str(r[16]).strip() if len(r) > 16 and r[16] is not None else ""
-            cap = str(r[17]).strip() if len(r) > 17 and r[17] is not None else ""
-            citta = str(r[18]).strip() if len(r) > 18 and r[18] is not None else ""
-            provincia = str(r[19]).strip() if len(r) > 19 and r[19] is not None else ""
-            note = str(r[24]).strip() if len(r) > 24 and r[24] is not None else ""
-
-            parsed_orders.append({
-                "num": num,
-                "date": date_str,
-                "cliente": cliente_clean,
-                "telefono": telefono,
-                "color_code": color_code,
-                "color_label": color_label,
-                "size_code": size_code,
-                "qty": qty,
-                "prezzo_unit": prezzo_unit,
-                "sped_addeb": sped_addeb,
-                "incasso_prev": incasso_prev,
-                "costo_unit": costo_unit,
-                "costo_magl": costo_magl,
-                "costo_sped": costo_sped,
-                "altre_spese": altre_spese,
-                "utile": utile,
-                "is_pagato": is_pagato,
-                "indirizzo": indirizzo,
-                "cap": cap,
-                "citta": citta,
-                "provincia": provincia,
-                "note": note
-            })
-        else:
-            consecutive_empty += 1
-            if consecutive_empty >= 10:
-                break
-
-    wb.close()
+        return {"success": False, "message": parse_err}
 
     if not parsed_orders:
         conn.close()
@@ -701,7 +463,10 @@ def sync_excel_to_db(excel_path=None, force=False):
     supabase_synced = False
     supabase_info = None
     try:
-        sb_res = sync_excel_to_supabase(parsed_orders, total_turnover, total_costs, total_shirts, excel_path, mtime, filename)
+        if get_user_token():
+            sb_res = push_parsed_orders_to_supabase(parsed_orders, get_user_token(), {"excel_file_name": filename})
+        else:
+            sb_res = {"success": False, "message": "Sincronizzazione verso Supabase disponibile solo avviandola dal gestionale."}
         supabase_synced = sb_res.get("success", False)
         supabase_info = sb_res
     except Exception as sb_err:
@@ -1123,12 +888,10 @@ def get_excel_sync_status():
         try:
             sb_cfg = read_supabase_env()
             if sb_cfg["is_configured"]:
-                ctx = ssl.create_default_context()
-                ctx.check_hostname = False
-                ctx.verify_mode = ssl.CERT_NONE
+                ctx = supabase_rest.make_ssl_context()
                 sb_req = urllib.request.Request(
                     f"{sb_cfg['supabase_url']}/rest/v1/config?key=eq.excel_google_drive_url&select=value",
-                    headers={"apikey": sb_cfg["supabase_anon_key"], "Authorization": f"Bearer {sb_cfg['supabase_anon_key']}"}
+                    headers={"apikey": sb_cfg["supabase_anon_key"], "Authorization": f"Bearer {get_user_token() or sb_cfg['supabase_anon_key']}"}
                 )
                 with urllib.request.urlopen(sb_req, context=ctx, timeout=3) as r:
                     sb_data = json.loads(r.read().decode())
@@ -1170,10 +933,8 @@ def sync_google_drive_to_db(url):
         f"https://drive.google.com/uc?export=download&id={file_id}"
     ]
 
-    ctx = ssl.create_default_context()
-    ctx.check_hostname = False
-    ctx.verify_mode = ssl.CERT_NONE
-
+    ctx = supabase_rest.make_ssl_context()
+        
     last_err = None
     downloaded = False
     headers = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36"}
@@ -1214,11 +975,12 @@ def sync_google_drive_to_db(url):
     # Also persist to Supabase Cloud
     try:
         cfg = read_supabase_env()
-        if cfg["is_configured"]:
+        if cfg["is_configured"] and get_user_token():
+            ctx = supabase_rest.make_ssl_context()
             sb_url = f"{cfg['supabase_url']}/rest/v1/config?on_conflict=key"
             sb_headers = {
                 "apikey": cfg["supabase_anon_key"],
-                "Authorization": f"Bearer {cfg['supabase_anon_key']}",
+                "Authorization": f"Bearer {get_user_token()}",
                 "Content-Type": "application/json",
                 "Prefer": "resolution=merge-duplicates"
             }
@@ -1255,3 +1017,103 @@ def check_auto_sync():
 if __name__ == "__main__":
     res = sync_excel_to_db(force=True)
     print("Excel Sync Result:", res)
+
+
+# =============================================================================
+# Google Drive -> Supabase (fonte unica): usato dal gestionale online e locale
+# =============================================================================
+def _drive_file_id(url):
+    m = re.search(r'(?:/d/|id=)([a-zA-Z0-9_-]{10,})', url or "")
+    return m.group(1) if m else None
+
+
+def download_google_drive_excel(url):
+    """Scarica il file .xlsx condiviso con link. Ritorna (bytes, errore)."""
+    file_id = _drive_file_id(url)
+    if not file_id:
+        return None, "Link Google Drive non valido. Incolla il link di condivisione del file."
+    ctx = supabase_rest.make_ssl_context()
+    headers = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36"}
+    last_err = None
+    for u in (f"https://drive.google.com/uc?export=download&id={file_id}",
+              f"https://docs.google.com/spreadsheets/d/{file_id}/export?format=xlsx"):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(u, headers=headers), context=ctx, timeout=20) as resp:
+                content = resp.read()
+            if content.startswith(b"PK\x03\x04"):
+                return content, None
+            if b"<html" in content[:2000].lower():
+                last_err = "Il file non è accessibile: su Google Drive imposta la condivisione su 'Chiunque abbia il link'."
+        except Exception as e:
+            last_err = str(e)
+    return None, last_err or "Impossibile scaricare il file da Google Drive."
+
+
+def build_excel_expenses(parsed_orders):
+    total_shirts = sum(o["qty"] for o in parsed_orders)
+    first_date = min((o["date"] for o in parsed_orders if o.get("date")), default=None)
+    return [
+        {"category_code": "magliette", "description": f"Produzione {total_shirts} T-shirt (da Excel)",
+         "amount": round(sum(o["costo_magl"] for o in parsed_orders), 2), "date": first_date,
+         "quantity": total_shirts, "unit_cost": 12.0, "notes": "Costo magliette dal foglio Excel"},
+        {"category_code": "trasporto", "description": "Spese di spedizione (da Excel)",
+         "amount": round(sum(o["costo_sped"] for o in parsed_orders), 2), "date": first_date,
+         "notes": "Costi spedizione aggregati dal foglio Excel"},
+        {"category_code": "prove", "description": "Altre spese (da Excel)",
+         "amount": round(sum(o["altre_spese"] for o in parsed_orders), 2), "date": first_date,
+         "notes": "Altre spese dal foglio Excel"},
+    ]
+
+
+def sync_google_drive_to_supabase(url, user_token):
+    """Scarica l'Excel da Google Drive e lo sincronizza su Supabase in un'unica transazione."""
+    import tempfile
+    content, err = download_google_drive_excel(url)
+    if err:
+        return {"success": False, "message": err}
+    with tempfile.NamedTemporaryFile(suffix=".xlsx", delete=False) as tmp:
+        tmp.write(content)
+        tmp_path = tmp.name
+    try:
+        parsed_orders, parse_err = parse_excel_orders(tmp_path)
+    finally:
+        try:
+            os.remove(tmp_path)
+        except OSError:
+            pass
+    if parse_err:
+        return {"success": False, "message": parse_err}
+    return push_parsed_orders_to_supabase(parsed_orders, user_token, {
+        "excel_google_drive_url": url,
+        "excel_file_name": "Google Drive",
+    })
+
+
+def push_parsed_orders_to_supabase(parsed_orders, user_token, extra_meta=None):
+    """Invia gli ordini letti dall'Excel alla RPC sync_excel_orders (aggiorna, non cancella e ricrea)."""
+    if not parsed_orders:
+        return {"success": False, "message": "Nessun ordine trovato nel foglio Excel."}
+    parsed_orders = [dict(o) for o in parsed_orders]
+    for o in parsed_orders:
+        if not re.match(r"^\d{4}-\d{2}-\d{2}$", str(o.get("date") or "")):
+            o["date"] = None
+
+    revenue = round(sum(o["incasso_prev"] for o in parsed_orders), 2)
+    meta = {
+        **(extra_meta or {}),
+        "excel_linked": "1",
+        "excel_last_synced": datetime.now(timezone.utc).isoformat(),
+        "excel_rows_count": str(len(parsed_orders)),
+        "excel_total_shirts": str(sum(o["qty"] for o in parsed_orders)),
+        "excel_total_revenue": f"{revenue:.2f}",
+    }
+    try:
+        res = supabase_rest.rpc("sync_excel_orders", {
+            "p_orders": parsed_orders,
+            "p_expenses": build_excel_expenses(parsed_orders),
+            "p_meta": meta,
+        }, user_token=user_token)
+    except supabase_rest.SupabaseError as e:
+        return {"success": False, "message": f"Errore sincronizzazione: {e.args[0]}"}
+    res["total_revenue"] = revenue
+    return res

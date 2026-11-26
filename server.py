@@ -19,46 +19,15 @@ from datetime import datetime, timezone, timedelta
 from database import get_db, init_db, hash_password
 import financial
 import excel_sync
+import supabase_rest as sb
 
 PORT = 8080
 STATIC_DIR = os.path.join(os.path.dirname(__file__), "public") if os.path.isdir(os.path.join(os.path.dirname(__file__), "public")) else os.path.join(os.path.dirname(__file__), "static")
 
 def read_safe_env():
-    url = os.environ.get("SUPABASE_URL", "")
-    anon = os.environ.get("SUPABASE_ANON_KEY", "")
-    cfg = {
-        "supabase_url": url,
-        "supabase_anon_key": anon,
-        "is_configured": bool(url and anon)
-    }
-    if cfg["is_configured"]:
-        return cfg
+    """Config pubblica per il browser: URL + chiave anon (mai la service_role)."""
+    return sb.read_env()
 
-    env_file = os.path.join(os.path.dirname(__file__), ".env")
-    if not os.path.isfile(env_file):
-        return cfg
-    try:
-        with open(env_file, "r", encoding="utf-8") as f:
-            for line in f:
-                line = line.strip()
-                if not line or line.startswith("#"):
-                    continue
-                if "=" in line:
-                    k, v = line.split("=", 1)
-                    k = k.strip()
-                    v = v.strip().strip('"').strip("'")
-                    if k == "SUPABASE_URL" and not cfg["supabase_url"]:
-                        cfg["supabase_url"] = v
-                    elif k == "SUPABASE_ANON_KEY" and not cfg["supabase_anon_key"]:
-                        if "service_role" in v.lower():
-                            continue
-                        cfg["supabase_anon_key"] = v
-        cfg["is_configured"] = bool(cfg["supabase_url"] and cfg["supabase_anon_key"])
-    except Exception as e:
-        print("[Server] Errore lettura .env:", e)
-    return cfg
-
-# Helper: parse json body
 def read_json_body(handler):
     content_len = int(handler.headers.get("Content-Length", 0))
     if content_len == 0:
@@ -107,38 +76,39 @@ def get_auth_token(handler):
         pass
     return None
 
-AUTH_SECRET = os.environ.get("AUTH_SECRET", "tavolara_wear_permanent_auth_secret_2026_key")
+LOCAL_SESSION_DAYS = 7
 
-def generate_admin_token():
-    # Deterministic, permanent HMAC signature valid forever across all serverless lambda instances
-    return hmac.new(AUTH_SECRET.encode("utf-8"), b"tavolara_wear_permanent_session_2026", hashlib.sha256).hexdigest()
+def create_local_session():
+    """Solo modalità locale senza Supabase: sessione casuale con scadenza."""
+    token = secrets.token_urlsafe(32)
+    now = datetime.now(timezone.utc)
+    conn = get_db()
+    with conn:
+        conn.execute("DELETE FROM admin_sessions WHERE expires_at < ?", (now.isoformat(),))
+        conn.execute(
+            "INSERT INTO admin_sessions (token, created_at, expires_at) VALUES (?, ?, ?)",
+            (token, now.isoformat(), (now + timedelta(days=LOCAL_SESSION_DAYS)).isoformat()),
+        )
+    conn.close()
+    return token
 
 def is_admin_authenticated(handler):
     token = get_auth_token(handler)
     if not token:
         return False
 
-    # 1. Stateless permanent HMAC verification (bulletproof across all Vercel instances forever)
-    permanent_token = generate_admin_token()
-    if hmac.compare_digest(token, permanent_token):
-        return True
+    # Produzione: l'admin si autentica con Supabase Auth (account personale di ogni socio)
+    if sb.is_configured():
+        return sb.verify_admin_token(token) is not None
 
-    # 2. Check if token matches admin password directly or hashed
-    admin_env_pass = os.environ.get("ADMIN_PASSWORD", "tavolara2026")
-    if token == admin_env_pass or token == hash_password(admin_env_pass):
-        return True
-
-    # 3. Fallback to SQLite admin_sessions for backwards compatibility
+    # Sviluppo locale senza Supabase: sessioni con scadenza in SQLite
     try:
         conn = get_db()
         row = conn.execute("SELECT expires_at FROM admin_sessions WHERE token = ?", (token,)).fetchone()
         conn.close()
-        if row:
-            return True
+        return bool(row and row["expires_at"] > datetime.now(timezone.utc).isoformat())
     except Exception:
-        pass
-
-    return False
+        return False
 
 # Server Request Handler
 class TavolaraHandler(http.server.SimpleHTTPRequestHandler):
@@ -155,6 +125,7 @@ class TavolaraHandler(http.server.SimpleHTTPRequestHandler):
     def do_GET(self):
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
+        excel_sync.set_user_token(None)
         query = urllib.parse.parse_qs(parsed.query)
 
         # -----------------------------
@@ -162,6 +133,35 @@ class TavolaraHandler(http.server.SimpleHTTPRequestHandler):
         # -----------------------------
         if path == "/api/config":
             send_json(self, read_safe_env())
+            return
+
+        if path == "/api/config/public" and sb.is_configured():
+            try:
+                send_json(self, sb.public_config())
+            except sb.SupabaseError as e:
+                send_error_json(self, e.args[0], status=502)
+            return
+
+        if path == "/api/variants" and sb.is_configured():
+            try:
+                send_json(self, {"variants": sb.public_variants()})
+            except sb.SupabaseError as e:
+                send_error_json(self, e.args[0], status=502)
+            return
+
+        if path.startswith("/api/orders/token/") and sb.is_configured():
+            token = path.split("/api/orders/token/")[1].strip()
+            try:
+                res = sb.rpc("get_order_by_token", {"p_token": token})
+            except sb.SupabaseError as e:
+                send_error_json(self, e.args[0], status=502)
+                return
+            if not res or not res.get("order"):
+                send_error_json(self, "Ordine non trovato o link non valido.", status=404)
+                return
+            order = res["order"]
+            order["items"] = res.get("items") or []
+            send_json(self, {"order": order})
             return
 
         if path == "/api/config/public":
@@ -597,9 +597,40 @@ class TavolaraHandler(http.server.SimpleHTTPRequestHandler):
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
 
+        # Le sincronizzazioni Excel manuali scrivono su Supabase con il login di chi le avvia
+        excel_sync.set_user_token(get_auth_token(self) if path.startswith("/api/admin/excel/") else None)
+
         # -----------------------------
         # PUBLIC: Validate Discount Code
         # -----------------------------
+        if path == "/api/discounts/validate" and sb.is_configured():
+            data = read_json_body(self)
+            try:
+                res = sb.rpc("validate_discount_code", {"p_code": data.get("code", "")})
+            except sb.SupabaseError as e:
+                send_error_json(self, e.args[0], status=502)
+                return
+            if res and res.get("valid"):
+                res["discount_value"] = float(res["discount_value"])
+                send_json(self, res)
+            else:
+                send_error_json(self, (res or {}).get("message", "Codice non valido."), status=404)
+            return
+
+        if path == "/api/orders" and sb.is_configured():
+            data = read_json_body(self)
+            if not data.get("privacy_accepted"):
+                send_error_json(self, "È necessario accettare l'informativa sulla privacy per procedere con l'ordine.")
+                return
+            try:
+                res = sb.create_order(data)
+            except sb.SupabaseError as e:
+                # P0001 = errore di validazione dal database (messaggio già leggibile)
+                send_error_json(self, e.args[0], status=400 if e.code == "P0001" else 502)
+                return
+            send_json(self, res, status=201)
+            return
+
         if path == "/api/discounts/validate":
             data = read_json_body(self)
             code = data.get("code", "").strip().upper()
@@ -809,19 +840,28 @@ class TavolaraHandler(http.server.SimpleHTTPRequestHandler):
             bank_iban = cfg.get("bank_iban", "")
             bank_name = cfg.get("bank_name", "")
 
-            # Generate Unique Order Number
-            now_utc = datetime.now(timezone.utc)
-            year_short = now_utc.strftime("%y")
-            rand_suffix = secrets.randbelow(9000) + 1000  # 4 digits
-            order_number = f"TVL-{year_short}-{rand_suffix}"
-
-            # Ensure order number is unique
-            while conn.execute("SELECT id FROM orders WHERE order_number = ?", (order_number,)).fetchone():
-                rand_suffix = secrets.randbelow(9000) + 1000
+            # Check if order_number was provided (e.g. from Supabase background sync)
+            provided_num = data.get("order_number")
+            if provided_num and str(provided_num).strip():
+                order_number = str(provided_num).strip()
+                order_token = str(data.get("order_token") or secrets.token_urlsafe(24)).strip()
+                existing_order = conn.execute("SELECT id FROM orders WHERE order_number = ?", (order_number,)).fetchone()
+                if existing_order:
+                    conn.close()
+                    send_json(self, {"success": True, "order_number": order_number, "order_token": order_token, "message": "Ordine già registrato."})
+                    return
+            else:
+                now_utc = datetime.now(timezone.utc)
+                year_short = now_utc.strftime("%y")
+                rand_suffix = secrets.randbelow(9000) + 1000  # 4 digits
                 order_number = f"TVL-{year_short}-{rand_suffix}"
 
-            # Generate secret view token
-            order_token = secrets.token_urlsafe(24)
+                # Ensure order number is unique
+                while conn.execute("SELECT id FROM orders WHERE order_number = ?", (order_number,)).fetchone():
+                    rand_suffix = secrets.randbelow(9000) + 1000
+                    order_number = f"TVL-{year_short}-{rand_suffix}"
+
+                order_token = secrets.token_urlsafe(24)
 
             # Generate Wire Causale format specified in prompt:
             # TAVOLARA WEAR - NOME COGNOME - NUMERO ORDINE
@@ -977,38 +1017,25 @@ class TavolaraHandler(http.server.SimpleHTTPRequestHandler):
         # ADMIN: Authentication & Actions
         # -----------------------------
         if path == "/api/admin/login":
+            if sb.is_configured():
+                send_error_json(self, "Accedi con email e password del tuo account Supabase.", status=400)
+                return
             data = read_json_body(self)
             password = data.get("password", "")
             conn = get_db()
             row = conn.execute("SELECT value FROM config WHERE key = 'admin_password_hash'").fetchone()
             conn.close()
 
-            admin_env_pass = os.environ.get("ADMIN_PASSWORD", "tavolara2026")
-            is_valid = (password == admin_env_pass) or (row and hash_password(password) == row["value"])
+            admin_env_pass = os.environ.get("ADMIN_PASSWORD", "")
+            is_valid = (admin_env_pass and hmac.compare_digest(password, admin_env_pass)) or (row and hash_password(password) == row["value"])
             if not is_valid:
                 send_error_json(self, "Password errata. Riprova.", status=401)
                 return
 
-            # Create permanent stateless token
-            token = generate_admin_token()
-            exp = (datetime.now(timezone.utc) + timedelta(days=3650)).isoformat()
-            now_iso = datetime.now(timezone.utc).isoformat()
-
-            try:
-                conn = get_db()
-                with conn:
-                    conn.execute("""
-                        INSERT OR REPLACE INTO admin_sessions (token, created_at, expires_at)
-                        VALUES (?, ?, ?)
-                    """, (token, now_iso, exp))
-                conn.close()
-            except Exception:
-                pass
-
-            # Set HTTP-only Cookie with 10 years Max-Age (permanent session)
+            token = create_local_session()
             self.send_response(200)
             self.send_header("Content-Type", "application/json; charset=utf-8")
-            self.send_header("Set-Cookie", f"tavolara_admin_session={token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=315360000")
+            self.send_header("Set-Cookie", f"tavolara_admin_session={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={LOCAL_SESSION_DAYS * 86400}")
             body = json.dumps({"authenticated": True, "token": token}).encode("utf-8")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
@@ -1239,6 +1266,12 @@ class TavolaraHandler(http.server.SimpleHTTPRequestHandler):
                 return
             data = read_json_body(self) or {}
             url = (data.get("url") or "").strip()
+            if not url and sb.is_configured():
+                try:
+                    rows = sb.select("config", "key=eq.excel_google_drive_url&select=value", user_token=get_auth_token(self)) or []
+                    url = (rows[0]["value"] if rows else "") or ""
+                except sb.SupabaseError:
+                    url = ""
             if not url:
                 conn = get_db()
                 row = conn.execute("SELECT value FROM config WHERE key = 'excel_google_drive_url'").fetchone()
@@ -1248,7 +1281,11 @@ class TavolaraHandler(http.server.SimpleHTTPRequestHandler):
                 else:
                     send_error_json(self, "Nessun link Google Drive fornito.", status=400)
                     return
-            res = excel_sync.sync_google_drive_to_db(url)
+            if sb.is_configured():
+                # Online e locale: il file su Google Drive va direttamente su Supabase
+                res = excel_sync.sync_google_drive_to_supabase(url, get_auth_token(self))
+            else:
+                res = excel_sync.sync_google_drive_to_db(url)
             if not res.get("success"):
                 send_error_json(self, res.get("message", "Errore sincronizzazione Google Drive."), status=400)
                 return

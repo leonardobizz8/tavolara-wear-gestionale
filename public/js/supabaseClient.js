@@ -58,7 +58,7 @@
     // -------------------------------------------------------------------------
     // AUTHENTICATION
     // -------------------------------------------------------------------------
-    async adminLogin(password, email = "admin@tavolarawear.it") {
+    async adminLogin(password, email) {
       await this.init();
       if (!this.isConfigured()) {
         throw new Error("Supabase non è configurato");
@@ -155,28 +155,12 @@
       await this.init();
       if (!this.isConfigured()) return null;
 
-      const cleanCode = (code || "").trim().toUpperCase();
-      const { data, error } = await this.client
-        .from("discount_codes")
-        .select("*")
-        .eq("code", cleanCode)
-        .eq("is_active", true)
-        .maybeSingle();
-
+      const { data, error } = await this.client.rpc("validate_discount_code", { p_code: code || "" });
       if (error) throw error;
-      if (!data) return { valid: false, message: "Codice sconto non valido o inattivo." };
-
-      if (data.max_uses && data.usage_count >= data.max_uses) {
-        return { valid: false, message: "Questo codice sconto ha raggiunto il limite massimo di utilizzi." };
+      if (data && data.valid) {
+        data.discount_value = parseFloat(data.discount_value);
       }
-
-      return {
-        valid: true,
-        code: data.code,
-        discount_type: data.discount_type,
-        discount_value: parseFloat(data.discount_value),
-        message: `Sconto di ${parseFloat(data.discount_value).toFixed(2)} € applicato con successo!`
-      };
+      return data;
     },
 
     // -------------------------------------------------------------------------
@@ -188,68 +172,22 @@
         throw new Error("Supabase non è attivo");
       }
 
-      // 1. Fetch public config to compute exact pricing and wire causale
-      const cfg = await this.getPublicConfig();
-      if (!cfg || !cfg.is_configured) {
-        throw new Error("I prezzi non sono ancora configurati dall'amministrazione.");
-      }
-
-      const shirtPrice = cfg.shirt_price;
-      const qty = parseInt(formData.quantity, 10) || 1;
-      const subtotal = shirtPrice * qty;
-
-      let shippingCost = 0.0;
-      if (formData.delivery_method === "locker") {
-        shippingCost = cfg.shipping_locker || 0.0;
-      } else if (formData.delivery_method === "home") {
-        shippingCost = cfg.shipping_home || 0.0;
-      } else if (formData.delivery_method === "hand") {
-        shippingCost = cfg.shipping_hand || 0.0;
-      }
-
-      let discountAmount = 0.0;
-      let appliedCode = null;
-      if (formData.discount_code) {
-        const disc = await this.validateDiscount(formData.discount_code);
-        if (disc.valid) {
-          appliedCode = disc.code;
-          discountAmount = disc.discount_type === "percentage" ? (subtotal * disc.discount_value / 100) : disc.discount_value;
-          discountAmount = Math.min(discountAmount, subtotal);
-        }
-      }
-
-      const totalAmount = Math.max(0, subtotal + shippingCost - discountAmount);
-
-      // Generate order number and token
-      const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, "");
-      const randHex = Math.random().toString(16).substring(2, 6).toUpperCase();
-      const orderNumber = `TW-${dateStr}-${randHex}`;
-      const orderToken = (crypto?.randomUUID ? crypto.randomUUID().replace(/-/g, "") : Math.random().toString(36).substring(2)) + Math.random().toString(36).substring(2);
-
-      const custFirst = formData.customer_first_name.trim();
-      const custLast = formData.customer_last_name.trim();
-      const wireCausale = `TAVOLARA WEAR - ${custFirst.toUpperCase()} ${custLast.toUpperCase()} - ${orderNumber}`;
-
       const deliveryDetails = formData.delivery_details || {};
-
-      const colorDb = formData.color === "white" ? "Bianca" : "Blu";
       const colorCode = formData.color === "white" ? "white" : "navy";
 
-      // Prepare RPC payload
       const pCustomer = {
-        first_name: custFirst,
-        last_name: custLast,
-        email: formData.customer_email.trim().toLowerCase(),
-        phone: formData.customer_phone.trim(),
+        first_name: (formData.customer_first_name || "").trim(),
+        last_name: (formData.customer_last_name || "").trim(),
+        email: (formData.customer_email || "").trim().toLowerCase(),
+        phone: (formData.customer_phone || "").trim(),
         delivery_address: deliveryDetails.address || "",
         delivery_zip: deliveryDetails.zip || "",
         delivery_city: deliveryDetails.city || "",
         delivery_province: deliveryDetails.province || ""
       };
 
+      // Prezzi, numero ordine, token, causale e incasso vengono calcolati dal database
       const pOrder = {
-        order_number: orderNumber,
-        order_token: orderToken,
         delivery_method: formData.delivery_method,
         locker_name: deliveryDetails.locker_name || "",
         delivery_address: deliveryDetails.address || "",
@@ -259,29 +197,14 @@
         delivery_notes: deliveryDetails.notes || "",
         hand_location: deliveryDetails.hand_location || "",
         hand_preferences: deliveryDetails.hand_preferences || "",
-        shirt_price: shirtPrice,
-        shipping_cost: shippingCost,
-        discount_code: appliedCode,
-        discount_amount: discountAmount,
-        total_amount: totalAmount,
-        payment_method: "bonifico",
-        wire_causale: wireCausale,
-        bank_holder: cfg.bank_holder,
-        bank_iban: cfg.bank_iban,
-        bank_name: cfg.bank_name
+        discount_code: formData.discount_code || null
       };
 
-      const pItems = [
-        {
-          product_name: "T-shirt Tavolara Wear",
-          color: colorDb,
-          color_code: colorCode,
-          size: formData.size,
-          quantity: qty,
-          unit_price: shirtPrice,
-          total_price: subtotal
-        }
-      ];
+      const pItems = [{
+        color_code: colorCode,
+        size: formData.size,
+        quantity: parseInt(formData.quantity, 10) || 1
+      }];
 
       const { data, error } = await this.client.rpc("create_tavolara_order", {
         p_customer: pCustomer,
@@ -291,63 +214,66 @@
 
       if (error) {
         console.error("[Tavolara Supabase] Errore RPC create_tavolara_order:", error);
-        throw error;
+        // Errori di validazione del DB: messaggio leggibile per il cliente
+        const err = new Error(error.message || "Impossibile registrare l'ordine.");
+        err.isValidation = error.code === "P0001";
+        throw err;
       }
 
-      // Automatically create matching income row in Supabase transactions
-      try {
-        await this.client.from("transactions").insert({
-          type: "incasso",
-          order_id: data.order?.id,
-          description: `Ordine #${orderNumber} — ${custFirst} ${custLast}`,
-          amount: totalAmount,
-          date: new Date().toISOString().slice(0, 10),
-          payment_method: "Bonifico bancario",
-          status: "In attesa",
-          reference: orderNumber,
-          notes: `Ordine online. Consegna: ${formData.delivery_method}`
-        });
-      } catch (txErr) {
-        console.warn("[Tavolara Supabase] Avviso creazione transazione per ordine:", txErr);
-      }
+      let cfg = null;
+      try { cfg = await this.getPublicConfig(); } catch (e) {}
+      return TavolaraSupabase.formatOrderResult(data, cfg);
+    },
 
-      // Format response compatible with app.js confirmation screen
+    // Converte {order, items} restituito dal DB nel formato usato dalla schermata di conferma
+    formatOrderResult(data, cfg) {
+      const o = (data && data.order) || {};
+      const items = (data && data.items) || [];
+      const first = items[0] || {};
+      const qty = items.reduce((s, i) => s + (parseInt(i.quantity, 10) || 0), 0) || 1;
+      const unit = parseFloat(o.shirt_price) || 0;
+      const isWhite = first.color_code === "white";
       return {
         success: true,
-        order_number: orderNumber,
-        order_token: orderToken,
-        created_at: data.order.created_at,
+        order_number: o.order_number,
+        order_token: o.order_token,
+        created_at: o.created_at,
+        wire_causale: o.wire_causale,
         customer: {
-          first_name: custFirst,
-          last_name: custLast,
-          email: formData.customer_email.trim(),
-          phone: formData.customer_phone.trim()
+          first_name: o.customer_first_name,
+          last_name: o.customer_last_name,
+          email: o.customer_email,
+          phone: o.customer_phone
         },
         delivery: {
-          method: formData.delivery_method,
-          details: deliveryDetails
+          method: o.delivery_method,
+          details: {
+            locker_name: o.locker_name, address: o.delivery_address, zip: o.delivery_zip,
+            city: o.delivery_city, province: o.delivery_province, notes: o.delivery_notes,
+            hand_location: o.hand_location, hand_preferences: o.hand_preferences
+          }
         },
         product: {
           name: "T-shirt Tavolara Wear",
-          color: colorCode,
-          color_name: colorDb === "Blu" ? "Blu navy" : "Bianca",
-          size: formData.size,
+          color: isWhite ? "white" : "navy",
+          color_name: isWhite ? "Bianca" : "Blu navy",
+          size: first.size,
           quantity: qty
         },
         pricing: {
-          unit_price: shirtPrice,
-          subtotal: subtotal,
-          shipping_cost: shippingCost,
-          discount_code: appliedCode,
-          discount_amount: discountAmount,
-          total_amount: totalAmount
+          unit_price: unit,
+          subtotal: unit * qty,
+          shipping_cost: parseFloat(o.shipping_cost) || 0,
+          discount_code: o.discount_code,
+          discount_amount: parseFloat(o.discount_amount) || 0,
+          total_amount: parseFloat(o.total_amount) || 0
         },
         bank: {
-          holder: cfg.bank_holder,
-          iban: cfg.bank_iban,
-          name: cfg.bank_name,
-          causale: wireCausale,
-          notes: cfg.bank_notes
+          holder: o.bank_holder,
+          iban: o.bank_iban,
+          name: o.bank_name,
+          causale: o.wire_causale,
+          notes: cfg ? cfg.bank_notes : ""
         }
       };
     },
@@ -1127,91 +1053,206 @@
     // -------------------------------------------------------------------------
     // ADMIN: INSIGHTS & ANALYTICS (TAGLIE, COLORI, REDDITIVITÀ)
     // -------------------------------------------------------------------------
-    async getInsightsData() {
+    async getInsightsData(filters = {}) {
       await this.init();
       if (!this.isConfigured()) return null;
 
-      // 1. Fetch non-cancelled order items
-      const { data: orders } = await this.client
-        .from("orders")
-        .select("id, total_amount, status, order_items(color, color_code, size, quantity, unit_price)")
-        .neq("status", "Annullato");
-
-      let totalShirts = 0;
-      let navySold = 0;
-      let whiteSold = 0;
-
-      const sizeCounts = {
-        S: { navy: 0, white: 0, total: 0 },
-        M: { navy: 0, white: 0, total: 0 },
-        L: { navy: 0, white: 0, total: 0 },
-        XL: { navy: 0, white: 0, total: 0 },
-        XXL: { navy: 0, white: 0, total: 0 },
-        "3XL": { navy: 0, white: 0, total: 0 }
+      const { startDate, endDate, color, size } = filters;
+      const SIZES_ORDER = ["S", "M", "L", "XL", "XXL", "3XL"];
+      const normSize = (s) => {
+        let v = (s || "M").toUpperCase().trim();
+        if (v === "2XL") v = "XXL";
+        if (v === "XXXL") v = "3XL";
+        return v;
       };
+      const normColor = (it) => (it.color_code === "white" || (it.color || "").toLowerCase().includes("bianc")) ? "white" : "navy";
 
-      (orders || []).forEach(o => {
+      let oq = this.client
+        .from("orders")
+        .select("id, created_at, customer_email, total_amount, status, order_items(color, color_code, size, quantity, total_price)")
+        .neq("status", "Annullato");
+      if (startDate) oq = oq.gte("created_at", startDate + "T00:00:00");
+      if (endDate) oq = oq.lte("created_at", endDate + "T23:59:59");
+
+      let eq = this.client.from("expenses").select("amount, category_code, quantity, date");
+      if (startDate) eq = eq.gte("date", startDate);
+      if (endDate) eq = eq.lte("date", endDate);
+
+      let tq = this.client.from("transactions").select("amount, date").eq("type", "incasso");
+      if (startDate) tq = tq.gte("date", startDate);
+      if (endDate) tq = tq.lte("date", endDate);
+
+      const [oRes, eRes, tRes] = await Promise.all([oq, eq, tq]);
+      if (oRes.error) throw oRes.error;
+      if (eRes.error) throw eRes.error;
+      if (tRes.error) throw tRes.error;
+      const orders = oRes.data || [];
+
+      // Statistiche commerciali (rispettano i filtri colore/taglia)
+      const matchesFilter = (it) =>
+        (!color || color === "all" || normColor(it) === color) &&
+        (!size || size === "all" || normSize(it.size) === normSize(size));
+      const ordersMatched = new Set();
+      const customers = new Set();
+      let shirtsSold = 0;
+      let turnover = 0;
+      orders.forEach(o => {
+        const items = (o.order_items || []).filter(matchesFilter);
+        if (!items.length) return;
+        ordersMatched.add(o.id);
+        customers.add((o.customer_email || "").toLowerCase());
+        shirtsSold += items.reduce((s, i) => s + (i.quantity || 0), 0);
+        turnover += parseFloat(o.total_amount) || 0;
+      });
+      const totalOrders = ordersMatched.size;
+
+      // Colore e matrice taglia x colore (senza filtri, come prima)
+      const matrix = {};
+      SIZES_ORDER.forEach(sz => { matrix[sz] = { navy: 0, white: 0, total: 0 }; });
+      let navySold = 0, whiteSold = 0;
+      const trend = {};
+      orders.forEach(o => {
+        const day = (o.created_at || "").slice(0, 10);
+        if (!trend[day]) trend[day] = { date: day, orders: 0, shirts: 0, revenue: 0 };
+        trend[day].orders += 1;
+        trend[day].revenue += parseFloat(o.total_amount) || 0;
         (o.order_items || []).forEach(it => {
-          const qty = it.quantity || 0;
-          totalShirts += qty;
-
-          const isWhite = it.color_code === "white" || (it.color && it.color.toLowerCase().includes("bianc"));
-          if (isWhite) {
-            whiteSold += qty;
-          } else {
-            navySold += qty;
-          }
-
-          let s = (it.size || "M").toUpperCase().trim();
-          if (s === "2XL") s = "XXL";
-          if (s === "XXXL") s = "3XL";
-          if (!sizeCounts[s]) sizeCounts[s] = { navy: 0, white: 0, total: 0 };
-
-          if (isWhite) {
-            sizeCounts[s].white += qty;
-          } else {
-            sizeCounts[s].navy += qty;
-          }
-          sizeCounts[s].total += qty;
+          const q = it.quantity || 0;
+          const c = normColor(it);
+          const sz = normSize(it.size);
+          if (c === "white") whiteSold += q; else navySold += q;
+          if (!matrix[sz]) matrix[sz] = { navy: 0, white: 0, total: 0 };
+          matrix[sz][c] += q;
+          matrix[sz].total += q;
+          trend[day].shirts += q;
         });
       });
+      const totalShirts = navySold + whiteSold;
+      const pct = (v) => totalShirts > 0 ? Math.round(v / totalShirts * 1000) / 10 : 0;
 
-      const navyPct = totalShirts > 0 ? (navySold / totalShirts) * 100 : 0;
-      const whitePct = totalShirts > 0 ? (whiteSold / totalShirts) * 100 : 0;
+      const crossRows = SIZES_ORDER.map(sz => ({ size: sz, ...matrix[sz], percentage: pct(matrix[sz].total) }));
+      const sorted = [...crossRows].sort((a, b) => b.total - a.total);
 
-      const SIZES_ORDER = ["S", "M", "L", "XL", "XXL", "3XL"];
-      const matrixRows = SIZES_ORDER.map(s => {
-        const row = sizeCounts[s] || { navy: 0, white: 0, total: 0 };
-        const pct = totalShirts > 0 ? (row.total / totalShirts) * 100 : 0;
-        return {
-          size: s,
-          navy: row.navy,
-          white: row.white,
-          total: row.total,
-          percentage: Math.round(pct * 10) / 10
-        };
+      // Economia
+      const exp = { total: 0, trasporto: 0, imballaggio: 0, prove: 0, magliette: 0, purchasedQty: 0 };
+      (eRes.data || []).forEach(e => {
+        const amt = parseFloat(e.amount) || 0;
+        exp.total += amt;
+        if (exp[e.category_code] !== undefined) exp[e.category_code] += amt;
+        if (e.category_code === "magliette") exp.purchasedQty += e.quantity || 0;
       });
+      const totalIncomes = (tRes.data || []).reduce((s, t) => s + (parseFloat(t.amount) || 0), 0);
+      const r2 = (v) => Math.round(v * 100) / 100;
+      const productionCost = r2(exp.magliette + exp.prove);
+      const avgShirtCost = exp.purchasedQty > 0 ? r2(exp.magliette / exp.purchasedQty)
+        : (totalShirts > 0 && exp.magliette > 0 ? r2(exp.magliette / totalShirts) : 0);
+      const grossMargin = r2(turnover - productionCost);
+      const baseRev = totalIncomes > 0 ? totalIncomes : turnover;
+      const profit = r2(baseRev - exp.total);
 
       return {
         color_stats: {
-          total_shirts: totalShirts,
           navy_sold: navySold,
-          navy_percentage: Math.round(navyPct * 10) / 10,
           white_sold: whiteSold,
-          white_percentage: Math.round(whitePct * 10) / 10
+          total_shirts: totalShirts,
+          navy_percentage: pct(navySold),
+          white_percentage: pct(whiteSold),
+          chart: { labels: ["Blu navy", "Bianca"], values: [navySold, whiteSold], colors: ["#003760", "#E2E8F0"] }
         },
         size_stats: {
+          sizes: crossRows.map(r => ({ size: r.size, quantity: r.total, percentage: r.percentage })),
+          best_seller: sorted[0] && sorted[0].total > 0 ? sorted[0] : null,
+          least_seller: sorted[sorted.length - 1] || null,
           cross_matrix: {
-            rows: matrixRows,
-            total_row: {
-              navy: navySold,
-              white: whiteSold,
-              total: totalShirts,
-              percentage: totalShirts > 0 ? 100.0 : 0.0
-            }
+            rows: crossRows,
+            total_row: { size: "TOTALE", navy: navySold, white: whiteSold, total: totalShirts, percentage: totalShirts > 0 ? 100 : 0 }
           }
+        },
+        commercial_stats: {
+          total_orders: totalOrders,
+          unique_customers: customers.size,
+          total_shirts_sold: shirtsSold,
+          avg_qty_per_order: totalOrders > 0 ? r2(shirtsSold / totalOrders) : 0,
+          avg_order_value: totalOrders > 0 ? r2(turnover / totalOrders) : 0,
+          total_revenue: r2(turnover),
+          sales_trend: Object.values(trend).sort((a, b) => a.date.localeCompare(b.date)).map(t => ({ ...t, revenue: r2(t.revenue) }))
+        },
+        economic_stats: {
+          production_cost: productionCost,
+          transport_cost: r2(exp.trasporto),
+          packaging_cost: r2(exp.imballaggio),
+          proof_cost: r2(exp.prove),
+          avg_shirt_cost: avgShirtCost,
+          avg_shirt_revenue: totalShirts > 0 ? r2(turnover / totalShirts) : 0,
+          gross_margin_amount: grossMargin,
+          gross_margin_percentage: turnover > 0 ? Math.round(grossMargin / turnover * 1000) / 10 : 0,
+          estimated_profit: profit,
+          profit_margin_percentage: baseRev > 0 ? Math.round(profit / baseRev * 1000) / 10 : 0
         }
       };
+    },
+
+    // Config completa (solo admin) come mappa chiave -> valore
+    async getConfig() {
+      await this.init();
+      if (!this.isConfigured()) return null;
+      const { data, error } = await this.client.from("config").select("key, value");
+      if (error) throw error;
+      const map = {};
+      (data || []).forEach(r => { map[r.key] = r.value; });
+      return map;
+    },
+
+    async getAdminVariants() {
+      await this.init();
+      if (!this.isConfigured()) return null;
+      const { data, error } = await this.client
+        .from("product_variants")
+        .select("id, color, color_code, size, sku, is_available, stock_qty")
+        .order("color_code", { ascending: false })
+        .order("id", { ascending: true });
+      if (error) throw error;
+      return (data || []).map(v => ({
+        ...v,
+        color: v.color_code,
+        color_name: v.color === "Blu" ? "Blu navy" : v.color
+      }));
+    },
+
+    async getActivityLog(limit = 50) {
+      await this.init();
+      if (!this.isConfigured()) return [];
+      const { data, error } = await this.client
+        .from("activity_log")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .limit(limit);
+      if (error) throw error;
+      return data || [];
+    },
+
+    async getCurrentAdmin() {
+      await this.init();
+      if (!this.isConfigured()) return null;
+      const { data: { user } } = await this.client.auth.getUser();
+      if (!user) return null;
+      const { data: isAdmin, error } = await this.client.rpc("is_admin");
+      if (error || isAdmin !== true) return null;
+      const { data: profile } = await this.client.from("profiles").select("full_name, role").eq("id", user.id).maybeSingle();
+      return { id: user.id, email: user.email, full_name: profile?.full_name || user.email, role: profile?.role };
+    },
+
+    async getAccessToken() {
+      await this.init();
+      if (!this.isConfigured()) return null;
+      const { data } = await this.client.auth.getSession();
+      return data?.session?.access_token || null;
+    },
+
+    async changeOwnPassword(newPassword) {
+      await this.init();
+      const { error } = await this.client.auth.updateUser({ password: newPassword });
+      if (error) throw error;
     },
 
     // -------------------------------------------------------------------------

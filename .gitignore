@@ -32,3 +32,13 @@ Thumbs.db
 scripts/chunk*.sql
 scripts/supabase_migration_payload.sql
 *.log
+
+# Dati dei clienti: MAI nel repository (repo pubblico). Fonte dati = Supabase
+data/*.db
+data/*.db-*
+data/*.xlsx
+
+# Strumenti locali
+.claude/
+CLAUDE_HANDOFF/
+!data/.gitkeep

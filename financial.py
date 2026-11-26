@@ -669,6 +669,15 @@ def update_income(income_id: int, data: dict):
                 WHERE order_number = ? OR order_token = ?
             """, (target_ord_status, target_pay_status, now_iso, order_reference, order_reference))
 
+        # Reverse Sync: Update Excel file
+        try:
+            target_ref = order_id or order_reference
+            if target_ref:
+                import excel_sync
+                excel_sync.update_excel_order_status(target_ref, target_ord_status, is_paid=(status == "Incassata"))
+        except Exception as ex:
+            pass
+
         row = conn.execute("SELECT * FROM incomes WHERE id = ?", (income_id,)).fetchone()
     conn.close()
 

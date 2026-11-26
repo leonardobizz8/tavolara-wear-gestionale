@@ -653,6 +653,20 @@ dom.btnSubmitOrder.addEventListener("click", async () => {
 
     if (data && data.success) {
       state.orderConfirmedData = data;
+
+      // Background synchronization to local SQLite database and live Excel file
+      try {
+        fetch("/api/orders", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            ...payload,
+            order_number: data.order_number,
+            order_token: data.order_token
+          })
+        }).catch(err => console.warn("[App] Background sync notice:", err));
+      } catch (syncErr) {}
+
       // Update browser URL without reload so user can refresh/bookmark
       const newUrl = `${window.location.origin}/ordine/${data.order_token}`;
       window.history.pushState({ order_token: data.order_token }, "", newUrl);
