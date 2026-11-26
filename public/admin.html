@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Tavolara · Gestionale</title>
   <meta name="robots" content="noindex, nofollow">
-  <meta name="theme-color" content="#30343B">
+  <meta name="theme-color" content="#101826">
   <meta name="format-detection" content="telephone=no">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -20,7 +20,7 @@
   
   <!-- Claude Editorial Typography Fonts (Newsreader Serif + Plus Jakarta Sans) -->
   
-  <link rel="stylesheet" href="/css/admin.css?v=20.0">
+  <link rel="stylesheet" href="/css/admin.css?v=22.0">
   
   <!-- Local self-contained Chart.js -->
   <script src="/js/chart.umd.min.js"></script>
@@ -264,7 +264,7 @@
             </div>
 
             <!-- Utile Pala -->
-            <div class="glass-card kpi-card" style="border-top: 3px solid #7FC2FF;">
+            <div class="glass-card kpi-card" style="border-top: 3px solid #7DB4FF;">
               <div class="kpi-card-header">
                 <div style="display: flex; align-items: center; gap: 8px;">
                   <div class="soci-avatar avatar-pala" style="width: 26px; height: 26px; font-size: 11px;">AP</div>
@@ -280,7 +280,7 @@
             </div>
 
             <!-- Utile Leo -->
-            <div class="glass-card kpi-card" style="border-top: 3px solid #7FC2FF;">
+            <div class="glass-card kpi-card" style="border-top: 3px solid #7DB4FF;">
               <div class="kpi-card-header">
                 <div style="display: flex; align-items: center; gap: 8px;">
                   <div class="soci-avatar avatar-leo" style="width: 26px; height: 26px; font-size: 11px;">LB</div>
@@ -558,8 +558,8 @@
                     <th>Incasso</th>
                     <th>Costi</th>
                     <th>Utile Ordine</th>
-                    <th style="color: #7FC2FF;">Quota Pala (50%)</th>
-                    <th style="color: #7FC2FF;">Quota Leo (50%)</th>
+                    <th style="color: #7DB4FF;">Quota Pala (50%)</th>
+                    <th style="color: #7DB4FF;">Quota Leo (50%)</th>
                     <th>Stato</th>
                   </tr>
                 </thead>
@@ -841,7 +841,7 @@
                       <span class="color-metric-count" id="ins-navy-count">0 capi</span>
                     </div>
                     <div class="color-metric-bar">
-                      <div class="color-metric-bar-fill" id="ins-navy-bar" style="width: 0%; background: #7FC2FF;"></div>
+                      <div class="color-metric-bar-fill" id="ins-navy-bar" style="width: 0%; background: #7DB4FF;"></div>
                     </div>
                     <div style="display: flex; justify-content: space-between; font-size: 11.5px; color: var(--text-muted); margin-top: 4px;">
                       <span>Percentuale vendite</span>
@@ -861,7 +861,7 @@
                       <span class="color-metric-count" id="ins-white-count">0 capi</span>
                     </div>
                     <div class="color-metric-bar">
-                      <div class="color-metric-bar-fill" id="ins-white-bar" style="width: 0%; background: #B3B8C1;"></div>
+                      <div class="color-metric-bar-fill" id="ins-white-bar" style="width: 0%; background: #AAB3BF;"></div>
                     </div>
                     <div style="display: flex; justify-content: space-between; font-size: 11.5px; color: var(--text-muted); margin-top: 4px;">
                       <span>Percentuale vendite</span>
@@ -1410,7 +1410,7 @@
         <button type="button" class="modal-close-btn" data-close-modal="modal-sync-orders">✕</button>
       </div>
       <div class="modal-body">
-        <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; padding: 10px 14px; background: rgba(99,223,168,0.1); border: 1px solid rgba(99,223,168,0.25); border-radius: var(--radius-sm);">
+        <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; padding: 10px 14px; background: rgba(91,227,163,0.1); border: 1px solid rgba(91,227,163,0.22); border-radius: var(--radius-sm);">
           <div>
             <strong style="font-size: 13px; color: var(--text-main);">Sincronizzazione Rapida Multipla</strong>
             <div style="font-size: 11.5px; color: var(--text-muted);" id="sync-modal-count-info">Caricamento ordini...</div>
@@ -1456,7 +1456,7 @@
     <div class="modal-sheet" style="max-width: 640px;">
       <div class="modal-header">
         <div style="display: flex; align-items: center; gap: 10px;">
-          <div style="width: 32px; height: 32px; border-radius: 8px; background: rgba(99,223,168,0.15); color: var(--emerald); display: flex; align-items: center; justify-content: center;">
+          <div style="width: 32px; height: 32px; border-radius: 8px; background: rgba(91,227,163,0.15); color: var(--emerald); display: flex; align-items: center; justify-content: center;">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
           </div>
           <div>
@@ -1618,6 +1618,6 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
   <script src="/js/supabaseClient.js?v=4.0"></script>
   <!-- App Logic -->
-  <script src="/js/admin.js?v=20.0"></script>
+  <script src="/js/admin.js?v=22.0"></script>
 </body>
 </html>

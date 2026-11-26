@@ -50,8 +50,8 @@ const SB = () => Boolean(window.TavolaraSupabase && window.TavolaraSupabase.isCo
 
 // Grafici leggibili sul tema scuro
 if (window.Chart) {
-  Chart.defaults.color = "#B3B8C1";
-  Chart.defaults.borderColor = "rgba(255,255,255,0.08)";
+  Chart.defaults.color = "#AAB3BF";
+  Chart.defaults.borderColor = "rgba(255,255,255,0.10)";
   Chart.defaults.font.family = '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif';
 }
 
@@ -74,8 +74,8 @@ const charts = {
 if (window.Chart) {
   Chart.defaults.font.family = '"Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
   Chart.defaults.font.size = 11.5;
-  Chart.defaults.color = '#B3B8C1';
-  Chart.defaults.borderColor = 'rgba(255,255,255,0.08)';
+  Chart.defaults.color = '#AAB3BF';
+  Chart.defaults.borderColor = 'rgba(255,255,255,0.10)';
   
   if (Chart.defaults.plugins) {
     if (Chart.defaults.plugins.legend) {
@@ -83,12 +83,12 @@ if (window.Chart) {
       Chart.defaults.plugins.legend.labels.boxWidth = 7;
       Chart.defaults.plugins.legend.labels.padding = 16;
       Chart.defaults.plugins.legend.labels.font = { size: 11.5, weight: '500' };
-      Chart.defaults.plugins.legend.labels.color = '#B3B8C1';
+      Chart.defaults.plugins.legend.labels.color = '#AAB3BF';
     }
     if (Chart.defaults.plugins.tooltip) {
-      Chart.defaults.plugins.tooltip.backgroundColor = '#F6F7F9';
-      Chart.defaults.plugins.tooltip.titleColor = '#454B55';
-      Chart.defaults.plugins.tooltip.bodyColor = 'rgba(255,255,255,0.08)';
+      Chart.defaults.plugins.tooltip.backgroundColor = '#F7F8FA';
+      Chart.defaults.plugins.tooltip.titleColor = '#FFFFFF';
+      Chart.defaults.plugins.tooltip.bodyColor = 'rgba(255,255,255,0.10)';
       Chart.defaults.plugins.tooltip.titleFont = { size: 12, weight: '600' };
       Chart.defaults.plugins.tooltip.bodyFont = { size: 12, weight: '400' };
       Chart.defaults.plugins.tooltip.padding = 10;
@@ -739,12 +739,12 @@ function renderOverviewMatrix(active) {
   const all = [...Object.values(m.navy), ...Object.values(m.white)];
   const max = Math.max(1, ...all);
   const heat = (v) => {
-    if (!v) return `background: rgba(255,255,255,0.04); color: var(--text-3)`;
+    if (!v) return `background: rgba(255,255,255,0.05); color: var(--text-3)`;
     const t = v / max;
-    if (t > 0.85) return `background: #8FCBFF; color: #13202F`;
-    if (t > 0.55) return `background: #6894C8; color: #fff`;
-    if (t > 0.3) return `background: #5C779E; color: #fff`;
-    return `background: #55617A; color: #fff`;
+    if (t > 0.85) return `background: rgba(125,180,255,0.85); color: #0E1A2E`;
+    if (t > 0.55) return `background: rgba(125,180,255,0.45); color: #fff`;
+    if (t > 0.3) return `background: rgba(255,255,255,0.20); color: #fff`;
+    return `background: rgba(255,255,255,0.12); color: #fff`;
   };
   let html = `<div></div>${SIZES_ORDER.map(s => `<div class="ov-mh">${s}</div>`).join("")}<div class="ov-mh">Tot</div>`;
   [["navy", "Blu"], ["white", "Bianca"]].forEach(([c, label]) => {
@@ -929,14 +929,14 @@ function renderOverviewCharts(chartsData) {
           {
             label: "Entrate (€)",
             data: incomesData.length ? incomesData : [0],
-            backgroundColor: "#63DFA8",
+            backgroundColor: "#5BE3A3",
             borderRadius: 4,
             maxBarThickness: 28
           },
           {
             label: "Uscite (€)",
             data: expensesData.length ? expensesData : [0],
-            backgroundColor: "#FF8A80",
+            backgroundColor: "#FF8F85",
             borderRadius: 4,
             maxBarThickness: 28
           }
@@ -956,7 +956,7 @@ function renderOverviewCharts(chartsData) {
         scales: {
           x: { grid: { display: false } },
           y: {
-            grid: { color: "rgba(255,255,255,0.08)" },
+            grid: { color: "rgba(255,255,255,0.10)" },
             ticks: { callback: v => "€ " + v }
           }
         }
@@ -973,8 +973,8 @@ function renderOverviewCharts(chartsData) {
     const balanceData = balanceTimeline.map(d => d.balance);
 
     const grad = ctxBalance.createLinearGradient(0, 0, 0, 240);
-    grad.addColorStop(0, "rgba(127, 194, 255, 0.22)");
-    grad.addColorStop(1, "rgba(127, 194, 255, 0.0)");
+    grad.addColorStop(0, "rgba(125, 180, 255, 0.22)");
+    grad.addColorStop(1, "rgba(125, 180, 255, 0.0)");
 
     charts.balance = new Chart(ctxBalance, {
       type: "line",
@@ -983,14 +983,14 @@ function renderOverviewCharts(chartsData) {
         datasets: [{
           label: "Saldo Netto (€)",
           data: balanceData.length ? balanceData : [0],
-          borderColor: "#7FC2FF",
+          borderColor: "#7DB4FF",
           backgroundColor: grad,
           borderWidth: 2,
           tension: 0.35,
           fill: true,
           pointRadius: 3.5,
           pointHoverRadius: 5.5,
-          pointBackgroundColor: "#7FC2FF"
+          pointBackgroundColor: "#7DB4FF"
         }]
       },
       options: {
@@ -1007,7 +1007,7 @@ function renderOverviewCharts(chartsData) {
         scales: {
           x: { grid: { display: false } },
           y: {
-            grid: { color: "rgba(255,255,255,0.08)" },
+            grid: { color: "rgba(255,255,255,0.10)" },
             ticks: { callback: v => "€ " + v }
           }
         }
@@ -1023,7 +1023,7 @@ function renderOverviewCharts(chartsData) {
     const values = Array.isArray(catData.values) ? catData.values : [0, 0, 0, 0];
     const labels = Array.isArray(catData.labels) ? catData.labels : ["Trasporto", "Imballaggio", "Prove", "Magliette"];
     const hasValues = values.some(v => v > 0);
-    const claudePalette = ["#7FC2FF", "#F7C977", "#C3A6FF", "#9DB4D3"];
+    const claudePalette = ["#7DB4FF", "#F7C56A", "#C6AEFF", "#7DB4FF"];
 
     charts.expensesCat = new Chart(ctxCat, {
       type: "doughnut",
@@ -1031,9 +1031,9 @@ function renderOverviewCharts(chartsData) {
         labels: labels,
         datasets: [{
           data: hasValues ? values : [1, 1, 1, 1],
-          backgroundColor: hasValues ? claudePalette : ["rgba(255,255,255,0.08)", "rgba(255,255,255,0.08)", "rgba(255,255,255,0.08)", "rgba(255,255,255,0.08)"],
+          backgroundColor: hasValues ? claudePalette : ["rgba(255,255,255,0.10)", "rgba(255,255,255,0.10)", "rgba(255,255,255,0.10)", "rgba(255,255,255,0.10)"],
           borderWidth: 2,
-          borderColor: "#FFFFFF"
+          borderColor: "rgba(16,24,38,0.9)"
         }]
       },
       options: {
@@ -1073,7 +1073,7 @@ function renderOverviewCharts(chartsData) {
             type: "bar",
             label: "Magliette Vendute",
             data: shirtsData.length ? shirtsData : [0],
-            backgroundColor: "#9DB4D3",
+            backgroundColor: "#7DB4FF",
             borderRadius: 4,
             maxBarThickness: 24,
             yAxisID: "y"
@@ -1082,11 +1082,11 @@ function renderOverviewCharts(chartsData) {
             type: "line",
             label: "Fatturato (€)",
             data: revData.length ? revData : [0],
-            borderColor: "#7FC2FF",
+            borderColor: "#7DB4FF",
             borderWidth: 2,
             tension: 0.3,
             fill: false,
-            pointBackgroundColor: "#7FC2FF",
+            pointBackgroundColor: "#7DB4FF",
             yAxisID: "y1"
           }
         ]
@@ -1110,7 +1110,7 @@ function renderOverviewCharts(chartsData) {
             type: "linear",
             display: true,
             position: "right",
-            grid: { color: "rgba(255,255,255,0.08)" },
+            grid: { color: "rgba(255,255,255,0.10)" },
             ticks: { callback: v => "€ " + v }
           }
         }
@@ -1218,7 +1218,7 @@ function renderIncomesTable(incomes) {
     const isInc = inc.status === "Incassata";
     const isConf = inc.status === "Confermata";
     const statusBg = isInc ? "rgba(5, 150, 105, 0.12)" : (isConf ? "rgba(30, 58, 138, 0.12)" : "rgba(217, 119, 6, 0.12)");
-    const statusColor = isInc ? "#059669" : (isConf ? "#7FC2FF" : "#d97706");
+    const statusColor = isInc ? "#059669" : (isConf ? "#7DB4FF" : "#d97706");
 
     const refBadge = cleanRef ? `<span class="kpi-badge" style="background: rgba(2, 132, 199, 0.1); color: #0284c7; font-weight: 700;">#${escapeHtml(cleanRef)}</span>` : "—";
 
@@ -1700,8 +1700,8 @@ function renderExpensesTrendChart(expenses) {
   const values = sortedDates.map(d => dateMap[d]);
 
   const grad = ctx.createLinearGradient(0, 0, 0, 200);
-  grad.addColorStop(0, "rgba(255, 138, 128, 0.2)");
-  grad.addColorStop(1, "rgba(255, 138, 128, 0.0)");
+  grad.addColorStop(0, "rgba(255, 143, 133, 0.2)");
+  grad.addColorStop(1, "rgba(255, 143, 133, 0.0)");
 
   charts.expensesTrend = new Chart(ctx, {
     type: "line",
@@ -1710,13 +1710,13 @@ function renderExpensesTrendChart(expenses) {
       datasets: [{
         label: "Spesa (€)",
         data: values.length ? values : [0],
-        borderColor: "#FF8A80",
+        borderColor: "#FF8F85",
         backgroundColor: grad,
         borderWidth: 2,
         tension: 0.35,
         fill: true,
         pointRadius: 3.5,
-        pointBackgroundColor: "#FF8A80"
+        pointBackgroundColor: "#FF8F85"
       }]
     },
     options: {
@@ -1733,7 +1733,7 @@ function renderExpensesTrendChart(expenses) {
       scales: {
         x: { grid: { display: false } },
         y: {
-          grid: { color: "rgba(255,255,255,0.08)" },
+          grid: { color: "rgba(255,255,255,0.10)" },
           ticks: { callback: v => "€ " + v }
         }
       }
@@ -2122,9 +2122,9 @@ function renderColorStats(colorStats) {
         labels: colorStats.chart.labels,
         datasets: [{
           data: hasData ? colorStats.chart.values : [1, 1],
-          backgroundColor: hasData ? ["#9DB4D3", "#575E69"] : ["rgba(255,255,255,0.06)", "rgba(255,255,255,0.06)"],
+          backgroundColor: hasData ? ["#7DB4FF", "rgba(255,255,255,0.55)"] : ["rgba(255,255,255,0.07)", "rgba(255,255,255,0.07)"],
           borderWidth: 2,
-          borderColor: "#FFFFFF"
+          borderColor: "rgba(16,24,38,0.9)"
         }]
       },
       options: {
@@ -2179,13 +2179,13 @@ function renderSizeStats(sizeStats) {
       const tr = document.createElement("tr");
       tr.innerHTML = `
         <td class="fw-bold" style="color: var(--text-main); font-size: 15px;">${r.size}</td>
-        <td><span style="font-weight: 600; color: #9DB4D3;">${r.navy}</span></td>
-        <td><span style="font-weight: 600; color: #B3B8C1;">${r.white}</span></td>
+        <td><span style="font-weight: 600; color: #7DB4FF;">${r.navy}</span></td>
+        <td><span style="font-weight: 600; color: #AAB3BF;">${r.white}</span></td>
         <td class="fw-bold" style="font-size: 14.5px;">${r.total}</td>
         <td>
           <div style="display: flex; align-items: center; justify-content: center; gap: 8px;">
             <div style="width: 70px; height: 6px; background: var(--border-main); border-radius: 3px; overflow: hidden;">
-              <div style="width: ${r.percentage}%; height: 100%; background: #7FC2FF; border-radius: 3px;"></div>
+              <div style="width: ${r.percentage}%; height: 100%; background: #F7F8FA; border-radius: 3px;"></div>
             </div>
             <span style="font-size: 12px; font-weight: 600; color: var(--text-secondary);">${r.percentage.toFixed(1)}%</span>
           </div>
@@ -2200,8 +2200,8 @@ function renderSizeStats(sizeStats) {
     trTot.className = "total-row";
     trTot.innerHTML = `
       <td>${tot.size}</td>
-      <td style="color: #9DB4D3;">${tot.navy}</td>
-      <td style="color: #B3B8C1;">${tot.white}</td>
+      <td style="color: #7DB4FF;">${tot.navy}</td>
+      <td style="color: #AAB3BF;">${tot.white}</td>
       <td style="font-size: 16px;">${tot.total}</td>
       <td>100.0%</td>
     `;
@@ -2225,13 +2225,13 @@ function renderSizeStats(sizeStats) {
           {
             label: "Blu navy",
             data: navyData,
-            backgroundColor: "#9DB4D3",
+            backgroundColor: "#7DB4FF",
             borderRadius: 3
           },
           {
             label: "Bianca",
             data: whiteData,
-            backgroundColor: "#6B727D",
+            backgroundColor: "rgba(255,255,255,0.35)",
             borderRadius: 3
           }
         ]
@@ -2246,7 +2246,7 @@ function renderSizeStats(sizeStats) {
           x: { stacked: true, grid: { display: false } },
           y: {
             stacked: true,
-            grid: { color: "rgba(255,255,255,0.08)" },
+            grid: { color: "rgba(255,255,255,0.10)" },
             ticks: { precision: 0 }
           }
         }
@@ -2452,10 +2452,10 @@ function renderSociCharts(chartsData, palaNet, leoNet, palaRatio, leoRatio) {
         labels: [`Utile Andrea (Pala) ${pPala}%`, `Utile Leonardo (Leo) ${pLeo}%`],
         datasets: [{
           data: [palaNet > 0 ? palaNet : 50, leoNet > 0 ? leoNet : 50],
-          backgroundColor: ["#7FC2FF", "#7FC2FF"],
-          hoverBackgroundColor: ["#7FC2FF", "#9CD0FF"],
+          backgroundColor: ["#7DB4FF", "#7DB4FF"],
+          hoverBackgroundColor: ["#7DB4FF", "#A9CDFF"],
           borderWidth: 2,
-          borderColor: "#FFFFFF"
+          borderColor: "rgba(16,24,38,0.9)"
         }]
       },
       options: {
@@ -2499,13 +2499,13 @@ function renderSociCharts(chartsData, palaNet, leoNet, palaRatio, leoRatio) {
           {
             label: "Quota Pala (Cumulativa)",
             data: dataPala.length > 0 ? dataPala : [palaNet],
-            backgroundColor: "#7FC2FF",
+            backgroundColor: "#7DB4FF",
             borderRadius: 6
           },
           {
             label: "Quota Leo (Cumulativa)",
             data: dataLeo.length > 0 ? dataLeo : [leoNet],
-            backgroundColor: "#7FC2FF",
+            backgroundColor: "#7DB4FF",
             borderRadius: 6
           }
         ]
@@ -2594,8 +2594,8 @@ function renderSociOrdersTable(orders) {
         <td>${formatEuro(o.revenue)}</td>
         <td>${formatEuro(o.costs)}</td>
         <td><strong class="emerald-val">${formatEuro(o.profit)}</strong></td>
-        <td><strong style="color: #7FC2FF;">${formatEuro(o.pala_share)}</strong></td>
-        <td><strong style="color: #7FC2FF;">${formatEuro(o.leo_share)}</strong></td>
+        <td><strong style="color: #F7F8FA;">${formatEuro(o.pala_share)}</strong></td>
+        <td><strong style="color: #F7F8FA;">${formatEuro(o.leo_share)}</strong></td>
         <td>${statusBadge}</td>
       </tr>
     `;
@@ -2608,7 +2608,7 @@ function renderSociOrdersTable(orders) {
 
   const totalSumLabel = document.getElementById("soci-orders-total-sum");
   if (totalSumLabel) {
-    totalSumLabel.innerHTML = `Totale Utile Registro: <strong>${formatEuro(sumProfit)}</strong> (Pala: <strong style="color: #7FC2FF;">${formatEuro(sumPala)}</strong> | Leo: <strong style="color: #7FC2FF;">${formatEuro(sumLeo)}</strong>)`;
+    totalSumLabel.innerHTML = `Totale Utile Registro: <strong>${formatEuro(sumProfit)}</strong> (Pala: <strong style="color: #F7F8FA;">${formatEuro(sumPala)}</strong> | Leo: <strong style="color: #F7F8FA;">${formatEuro(sumLeo)}</strong>)`;
   }
 }
 
