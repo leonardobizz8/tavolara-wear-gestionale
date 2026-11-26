@@ -8,50 +8,133 @@
     }
   },
   "rewrites": [
-    { "source": "/api/(.*)", "destination": "/api/index.py?__path__=$1" },
-    { "source": "/api", "destination": "/api/index.py" },
-    { "source": "/modulo", "destination": "/modulo.html" },
-    { "source": "/modulo/(.*)", "destination": "/modulo.html" },
-    { "source": "/ordina", "destination": "/modulo.html" },
-    { "source": "/ordine/(.*)", "destination": "/modulo.html" },
-    { "source": "/admin", "destination": "/admin.html" },
-    { "source": "/admin/(.*)", "destination": "/admin.html" },
-    { "source": "/gestionale", "destination": "/admin.html" },
-    { "source": "/gestionale/(.*)", "destination": "/admin.html" },
-    { "source": "/dashboard", "destination": "/admin.html" },
-    { "source": "/login", "destination": "/admin.html" },
-    { "source": "/overview", "destination": "/admin.html" },
-    { "source": "/attivo", "destination": "/admin.html" },
-    { "source": "/passivo", "destination": "/admin.html" },
-    { "source": "/entrate", "destination": "/admin.html" },
-    { "source": "/uscite", "destination": "/admin.html" },
-    { "source": "/ordini", "destination": "/admin.html" },
-    { "source": "/insights", "destination": "/admin.html" },
-    { "source": "/settings", "destination": "/admin.html" },
-    { "source": "/impostazioni", "destination": "/admin.html" },
-    { "source": "/((?!api/|assets/|css/|js/|favicon|manifest|sw|modulo).*)", "destination": "/admin.html" }
+    {
+      "source": "/api/(.*)",
+      "destination": "/api/index.py?__path__=$1"
+    },
+    {
+      "source": "/api",
+      "destination": "/api/index.py"
+    },
+    {
+      "source": "/",
+      "destination": "/admin"
+    },
+    {
+      "source": "/modulo/(.*)",
+      "destination": "/modulo"
+    },
+    {
+      "source": "/ordina",
+      "destination": "/modulo"
+    },
+    {
+      "source": "/ordine/(.*)",
+      "destination": "/modulo"
+    },
+    {
+      "source": "/admin/(.*)",
+      "destination": "/admin"
+    },
+    {
+      "source": "/gestionale",
+      "destination": "/admin"
+    },
+    {
+      "source": "/gestionale/(.*)",
+      "destination": "/admin"
+    },
+    {
+      "source": "/dashboard",
+      "destination": "/admin"
+    },
+    {
+      "source": "/login",
+      "destination": "/admin"
+    },
+    {
+      "source": "/overview",
+      "destination": "/admin"
+    },
+    {
+      "source": "/attivo",
+      "destination": "/admin"
+    },
+    {
+      "source": "/passivo",
+      "destination": "/admin"
+    },
+    {
+      "source": "/entrate",
+      "destination": "/admin"
+    },
+    {
+      "source": "/uscite",
+      "destination": "/admin"
+    },
+    {
+      "source": "/ordini",
+      "destination": "/admin"
+    },
+    {
+      "source": "/insights",
+      "destination": "/admin"
+    },
+    {
+      "source": "/settings",
+      "destination": "/admin"
+    },
+    {
+      "source": "/impostazioni",
+      "destination": "/admin"
+    },
+    {
+      "source": "/((?!api/|assets/|css/|js/|favicon|manifest|sw|modulo).*)",
+      "destination": "/admin"
+    }
   ],
   "headers": [
     {
       "source": "/sw.js",
       "headers": [
-        { "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" },
-        { "key": "Service-Worker-Allowed", "value": "/" }
+        {
+          "key": "Cache-Control",
+          "value": "no-cache, no-store, must-revalidate"
+        },
+        {
+          "key": "Service-Worker-Allowed",
+          "value": "/"
+        }
       ]
     },
     {
       "source": "/manifest.json",
       "headers": [
-        { "key": "Cache-Control", "value": "public, max-age=3600" },
-        { "key": "Content-Type", "value": "application/manifest+json; charset=utf-8" }
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=3600"
+        },
+        {
+          "key": "Content-Type",
+          "value": "application/manifest+json; charset=utf-8"
+        }
       ]
     },
     {
       "source": "/api/(.*)",
       "headers": [
-        { "key": "Access-Control-Allow-Origin", "value": "*" },
-        { "key": "Access-Control-Allow-Methods", "value": "GET,POST,PUT,PATCH,DELETE,OPTIONS" },
-        { "key": "Access-Control-Allow-Headers", "value": "Content-Type, Authorization" }
+        {
+          "key": "Access-Control-Allow-Origin",
+          "value": "*"
+        },
+        {
+          "key": "Access-Control-Allow-Methods",
+          "value": "GET,POST,PUT,PATCH,DELETE,OPTIONS"
+        },
+        {
+          "key": "Access-Control-Allow-Headers",
+          "value": "Content-Type, Authorization"
+        }
       ]
     }
   ]
