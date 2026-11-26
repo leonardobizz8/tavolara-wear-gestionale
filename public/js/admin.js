@@ -48,6 +48,13 @@ const state = {
 // Il backend /api/admin/* serve solo per lo sviluppo locale senza Supabase e per Excel.
 const SB = () => Boolean(window.TavolaraSupabase && window.TavolaraSupabase.isConfigured());
 
+// Grafici leggibili sul tema scuro
+if (window.Chart) {
+  Chart.defaults.color = "#B3B8C1";
+  Chart.defaults.borderColor = "rgba(255,255,255,0.08)";
+  Chart.defaults.font.family = '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif';
+}
+
 // Global chart references
 const charts = {
   cashflow: null,
@@ -67,8 +74,8 @@ const charts = {
 if (window.Chart) {
   Chart.defaults.font.family = '"Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
   Chart.defaults.font.size = 11.5;
-  Chart.defaults.color = '#716E68';
-  Chart.defaults.borderColor = '#ECEAE4';
+  Chart.defaults.color = '#B3B8C1';
+  Chart.defaults.borderColor = 'rgba(255,255,255,0.08)';
   
   if (Chart.defaults.plugins) {
     if (Chart.defaults.plugins.legend) {
@@ -76,12 +83,12 @@ if (window.Chart) {
       Chart.defaults.plugins.legend.labels.boxWidth = 7;
       Chart.defaults.plugins.legend.labels.padding = 16;
       Chart.defaults.plugins.legend.labels.font = { size: 11.5, weight: '500' };
-      Chart.defaults.plugins.legend.labels.color = '#716E68';
+      Chart.defaults.plugins.legend.labels.color = '#B3B8C1';
     }
     if (Chart.defaults.plugins.tooltip) {
-      Chart.defaults.plugins.tooltip.backgroundColor = '#292825';
-      Chart.defaults.plugins.tooltip.titleColor = '#FAF9F6';
-      Chart.defaults.plugins.tooltip.bodyColor = '#E5E3DD';
+      Chart.defaults.plugins.tooltip.backgroundColor = '#F6F7F9';
+      Chart.defaults.plugins.tooltip.titleColor = '#454B55';
+      Chart.defaults.plugins.tooltip.bodyColor = 'rgba(255,255,255,0.08)';
       Chart.defaults.plugins.tooltip.titleFont = { size: 12, weight: '600' };
       Chart.defaults.plugins.tooltip.bodyFont = { size: 12, weight: '400' };
       Chart.defaults.plugins.tooltip.padding = 10;
@@ -98,13 +105,13 @@ if (window.Chart) {
 // 2. UTILITY & FORMATTING HELPERS
 // ---------------------------------------------------------------------------
 function formatEuro(amount) {
-  if (amount === undefined || amount === null || isNaN(amount)) return "€ 0,00";
-  return new Intl.NumberFormat("it-IT", {
-    style: "currency",
-    currency: "EUR",
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2
-  }).format(amount);
+  // 1.573 € oppure 1.537,50 € (l'italiano di Intl non mette il punto sotto le 10.000)
+  const n = Number(amount);
+  if (amount === undefined || amount === null || isNaN(n)) return "0 €";
+  const neg = n < 0;
+  const [int, dec] = Math.abs(n).toFixed(2).split(".");
+  const grouped = int.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  return `${neg ? "−" : ""}${grouped}${dec === "00" ? "" : "," + dec} €`;
 }
 
 function formatDate(dateStr) {
@@ -279,7 +286,10 @@ function showApp() {
 
 function renderCurrentUser() {
   const el = document.getElementById("current-user-label");
-  if (el) el.textContent = state.currentUser ? (state.currentUser.full_name || state.currentUser.email) : "";
+  const name = state.currentUser ? (state.currentUser.full_name || state.currentUser.email) : "";
+  if (el) el.textContent = name;
+  const ini = document.getElementById("current-user-initials");
+  if (ini && name) ini.textContent = initials(name);
 }
 
 async function checkAuth() {
@@ -426,13 +436,13 @@ function switchView(viewName) {
 
   // Update top header titles
   const titles = {
-    overview: { title: "Overview Finanziaria", sub: "Quadro economico consolidato e KPI Tavolara Wear" },
-    soci: { title: "Ripartizione Utili Soci", sub: "Divisione utile netto tra Andrea Palamidesi (Pala) e Leonardo Bizzotto (Leo)" },
-    attivo: { title: "Attivo (Entrate)", sub: "Monitoraggio incassi, conferme ed entrate commerciali" },
-    passivo: { title: "Passivo (Uscite & Spese)", sub: "Gestione analitica di trasporto, imballaggio, prove e magliette" },
-    insights: { title: "Insights & Analytics", sub: "Spaccato vendite per colore, taglie, matrice e redditività" },
-    orders: { title: "Ordini Clienti", sub: "Riepilogo e sincronizzazione ordini raccolti online" },
-    config: { title: "Impostazioni & Magazzino", sub: "Prezzi, disponibilità taglie e coordinate bancarie" }
+    overview: { title: "Panoramica", sub: "" },
+    soci: { title: "Soci", sub: "" },
+    attivo: { title: "Incassi", sub: "" },
+    passivo: { title: "Spese", sub: "" },
+    insights: { title: "Taglie e colori", sub: "" },
+    orders: { title: "Ordini", sub: "" },
+    config: { title: "Impostazioni", sub: "" }
   };
   const t = titles[viewName] || titles.overview;
   document.getElementById("page-title").textContent = t.title;
@@ -525,98 +535,340 @@ function computeDateRange(period, customStart = null, customEnd = null) {
 // ---------------------------------------------------------------------------
 // 6. OVERVIEW SECTION (DASHBOARD PRINCIPALE)
 // ---------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
+// PANORAMICA (Ardesia): soldi, ordini da gestire, taglie, attività
+// ---------------------------------------------------------------------------
+const ORDER_DONE_STATUSES = ["Spedito / Consegnato", "Annullato"];
+const SIZES_ORDER = ["S", "M", "L", "XL", "XXL", "3XL"];
+state.selectedTodo = new Set();
+state.newOrderIds = new Set();
+
+function isPaid(o) { return o.payment_status === "pagato"; }
+function isCancelled(o) { return o.status === "Annullato"; }
+function needsShipping(o) { return isPaid(o) && !ORDER_DONE_STATUSES.includes(o.status); }
+function orderItems(o) { return o.items || o.order_items || []; }
+function orderColorCode(i) { return (i.color_code === "white" || String(i.color || "").toLowerCase().startsWith("bianc")) ? "white" : "navy"; }
+function orderSize(i) { let s = String(i.size || "M").toUpperCase(); if (s === "XXXL") s = "3XL"; if (s === "2XL") s = "XXL"; return s; }
+function initials(name) {
+  return String(name || "?").trim().split(/\s+/).slice(0, 2).map(w => w[0] || "").join("").toUpperCase() || "?";
+}
+function daysAgoLabel(dateStr) {
+  const d = new Date(dateStr);
+  if (isNaN(d)) return "";
+  const diff = Math.floor((Date.now() - d.getTime()) / 86400000);
+  if (diff <= 0) {
+    const mins = Math.floor((Date.now() - d.getTime()) / 60000);
+    if (mins < 2) return "adesso";
+    if (mins < 60) return `${mins} min fa`;
+    return "oggi";
+  }
+  if (diff === 1) return "ieri";
+  return `${diff} giorni`;
+}
+function itemsSummary(o) {
+  const items = orderItems(o);
+  if (!items.length) return "";
+  const qty = items.reduce((n, i) => n + (parseInt(i.quantity, 10) || 0), 0);
+  const colors = [...new Set(items.map(i => orderColorCode(i) === "white" ? "Bianca" : "Blu"))].join(" · ");
+  const sizes = [...new Set(items.map(orderSize))].join("·");
+  const where = o.delivery_method === "locker" ? " · locker" : (o.delivery_method === "home" ? " · a casa" : " · a mano");
+  return `${qty} × ${colors} ${sizes}${where}`;
+}
+function inPeriod(dateStr) {
+  const { startDate, endDate } = computeDateRange(state.period, state.customStartDate, state.customEndDate);
+  const d = String(dateStr || "").slice(0, 10);
+  if (startDate && d < startDate) return false;
+  if (endDate && d > endDate) return false;
+  return true;
+}
+
 async function loadOverview() {
   try {
-    let res = null;
-    if (window.TavolaraSupabase && window.TavolaraSupabase.isConfigured()) {
-      try {
-        res = await window.TavolaraSupabase.getOverviewData(state.period, state.customStartDate, state.customEndDate);
-      } catch (sbErr) {
-        throw sbErr;
-      }
+    let orders = [], expenses = [];
+    if (SB()) {
+      const [o, e] = await Promise.all([
+        window.TavolaraSupabase.getOrders(),
+        window.TavolaraSupabase.getExpenses({})
+      ]);
+      orders = o?.orders || [];
+      expenses = e?.expenses || [];
+    } else {
+      orders = (await apiRequest("/api/admin/orders"))?.orders || [];
+      expenses = (await apiRequest("/api/admin/expenses?period=all"))?.expenses || [];
     }
+    state.orders = orders;
+    const active = orders.filter(o => !isCancelled(o) && inPeriod(o.created_at));
+    const exp = expenses.filter(e => inPeriod(e.date));
 
-    if (!res) {
-      let url = `/api/admin/financial/overview?period=${state.period}`;
-      if (state.period === "custom" && state.customStartDate && state.customEndDate) {
-        url += `&start_date=${state.customStartDate}&end_date=${state.customEndDate}`;
-      }
-      res = await apiRequest(url);
-    }
-    state.overviewData = res;
+    const total = active.reduce((s, o) => s + (parseFloat(o.total_amount) || 0), 0);
+    const paidOrders = active.filter(isPaid);
+    const paid = paidOrders.reduce((s, o) => s + (parseFloat(o.total_amount) || 0), 0);
+    const due = total - paid;
+    const dueCount = active.length - paidOrders.length;
+    const toShip = active.filter(needsShipping);
+    const costs = exp.reduce((s, e) => s + (parseFloat(e.amount) || 0), 0);
+    const profit = total - costs;
+    const ratio = (state.sociRatio || 50) / 100;
+    const today = new Date().toISOString().slice(0, 10);
+    const paidToday = paidOrders.filter(o => String(o.updated_at || "").slice(0, 10) === today).length;
 
-    // Render Hero KPIs
-    const k = res?.kpis || {};
-    const totalIncomes = k.total_incomes ?? 0;
-    const totalExpenses = k.total_expenses ?? 0;
-    const currentBal = k.current_balance ?? (totalIncomes - totalExpenses);
-    const grossProfit = k.gross_profit ?? currentBal;
-    const grossMargin = k.gross_profit_margin ?? (totalIncomes > 0 ? (grossProfit / totalIncomes) * 100 : 0);
+    const set = (id, v) => { const el = document.getElementById(id); if (el) el.innerHTML = v; };
+    set("ov2-due", formatEuro(due));
+    set("ov2-due-hint", `${dueCount} ${dueCount === 1 ? "bonifico" : "bonifici"} in attesa · costi <b>${formatEuro(costs)}</b>`);
+    const pg = document.getElementById("ov2-progress");
+    if (pg) pg.style.width = total > 0 ? `${Math.max(paid > 0 ? 2 : 0, Math.round(paid / total * 100))}%` : "0";
+    set("ov2-paid", formatEuro(paid));
+    set("ov2-paid-hint", paidOrders.length ? `${paidOrders.length} ${paidOrders.length === 1 ? "ordine pagato" : "ordini pagati"}${paidToday ? ` · ${paidToday} oggi` : ""}` : "Nessun bonifico arrivato");
+    set("ov2-ship", String(toShip.length));
+    set("ov2-ship-hint", toShip.length === 1 ? "ordine pagato che aspetta" : "ordini pagati che aspettano");
+    set("ov2-profit", formatEuro(profit));
+    set("ov2-profit-hint", `${formatEuro(profit * ratio)} a testa`);
 
-    const elTotalIncomes = document.getElementById("ov-total-incomes");
-    if (elTotalIncomes) elTotalIncomes.textContent = formatEuro(totalIncomes);
+    const sb = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+    sb("side-badge-orders", orders.filter(o => !isCancelled(o)).length);
+    sb("side-badge-expenses", expenses.length);
+    sb("side-badge-incomes", paidOrders.length);
 
-    const elTotalExpenses = document.getElementById("ov-total-expenses");
-    if (elTotalExpenses) elTotalExpenses.textContent = formatEuro(totalExpenses);
-    
-    const balEl = document.getElementById("ov-current-balance");
-    if (balEl) {
-      balEl.textContent = formatEuro(currentBal);
-      balEl.className = "kpi-value " + (currentBal >= 0 ? "emerald-val" : "rose-val");
-    }
-
-    const elGrossProfit = document.getElementById("ov-gross-profit");
-    if (elGrossProfit) elGrossProfit.textContent = formatEuro(grossProfit);
-
-    const elGrossMargin = document.getElementById("ov-gross-margin");
-    if (elGrossMargin) elGrossMargin.textContent = `Margine: ${Number(grossMargin).toFixed(1)}%`;
-
-    const incCollected = k.incomes_breakdown?.collected ?? 0;
-    const expCount = k.expenses_breakdown?.count ?? 0;
-    const incCount = k.incomes_breakdown?.count ?? 0;
-
-    const elIncomesSub = document.getElementById("ov-incomes-sub");
-    if (elIncomesSub) elIncomesSub.textContent = `Incassate: ${formatEuro(incCollected)}`;
-
-    const elExpensesSub = document.getElementById("ov-expenses-sub");
-    if (elExpensesSub) elExpensesSub.textContent = `4 categorie | ${expCount} registrazioni`;
-
-    // Secondary KPIs (supports both schema conventions)
-    const shirtsSold = k.total_shirts_sold ?? k.shirts_sold ?? 0;
-    const ordersCount = k.total_orders_count ?? k.orders_count ?? 0;
-    const avgShirtCost = k.avg_shirt_cost ?? k.average_shirt_cost ?? 0;
-    const avgOrderRev = k.avg_order_revenue ?? k.average_order_revenue ?? 0;
-
-    const elShirtsSold = document.getElementById("ov-shirts-sold");
-    if (elShirtsSold) elShirtsSold.textContent = shirtsSold;
-
-    const elOrdersCount = document.getElementById("ov-orders-count");
-    if (elOrdersCount) elOrdersCount.textContent = ordersCount;
-
-    const elAvgShirtCost = document.getElementById("ov-avg-shirt-cost");
-    if (elAvgShirtCost) elAvgShirtCost.textContent = formatEuro(avgShirtCost);
-
-    const elAvgOrderRev = document.getElementById("ov-avg-order-rev");
-    if (elAvgOrderRev) elAvgOrderRev.textContent = formatEuro(avgOrderRev);
-
-    // Update sidebar badges
-    const sideBadgeIncomes = document.getElementById("side-badge-incomes");
-    if (sideBadgeIncomes) sideBadgeIncomes.textContent = incCount;
-
-    const sideBadgeExpenses = document.getElementById("side-badge-expenses");
-    if (sideBadgeExpenses) sideBadgeExpenses.textContent = expCount;
-
-    const sideBadgeOrders = document.getElementById("side-badge-orders");
-    if (sideBadgeOrders) sideBadgeOrders.textContent = ordersCount;
-
-    // Render Partner Profit Overview Preview
-    renderSociOverviewWidget(res);
-
-    // Render Charts safely
-    renderOverviewCharts(res?.charts || {});
+    renderTodoList(active);
+    renderOverviewMatrix(active);
+    loadActivityFeed();
   } catch (err) {
-    showToast("Errore caricamento Overview: " + err.message, "error");
+    showToast("Errore caricamento Panoramica: " + err.message, "error");
   }
+}
+
+// Nell'Excel ogni maglietta è una riga: raggruppo le righe della stessa persona
+// (stesso nome, telefono e giorno) in un unico ordine da gestire.
+function groupTodo(orders) {
+  const groups = new Map();
+  orders.forEach(o => {
+    const excel = String(o.order_number || "").startsWith("EXCEL-");
+    const key = excel
+      ? ["x", (o.customer_first_name || "").toLowerCase(), (o.customer_last_name || "").toLowerCase(), o.customer_phone || "", String(o.created_at).slice(0, 10), isPaid(o)].join("|")
+      : `o|${o.id}`;
+    if (!groups.has(key)) groups.set(key, { ...o, ids: [], items: [], total_amount: 0 });
+    const g = groups.get(key);
+    g.ids.push(String(o.id));
+    g.items.push(...orderItems(o));
+    g.total_amount = (parseFloat(g.total_amount) || 0) + (parseFloat(o.total_amount) || 0);
+  });
+  return [...groups.values()];
+}
+
+function renderTodoList(active) {
+  const body = document.getElementById("ov2-todo");
+  if (!body) return;
+  const todo = groupTodo(active.filter(o => !isPaid(o) || needsShipping(o)))
+    .sort((a, b) => {
+      const na = state.newOrderIds.has(String(a.id)) ? 1 : 0, nb = state.newOrderIds.has(String(b.id)) ? 1 : 0;
+      if (na !== nb) return nb - na;
+      return new Date(b.created_at) - new Date(a.created_at);
+    });
+  const shown = todo.slice(0, 8);
+  if (!shown.length) {
+    body.innerHTML = `<tr><td class="ov-empty">Tutto in ordine: nessun pagamento da aspettare e niente da spedire.</td></tr>`;
+    updateBulkBar();
+    return;
+  }
+  body.innerHTML = shown.map(o => {
+    const id = o.ids.join(",");
+    const isNew = o.ids.some(x => state.newOrderIds.has(x));
+    const fromSite = String(o.order_number || "").startsWith("TW-");
+    const name = `${o.customer_first_name || ""} ${String(o.customer_last_name || "").slice(0, 1)}${o.customer_last_name ? "." : ""}`.trim() || "Cliente";
+    const pill = isPaid(o) ? `<span class="pill good">Pagato · da spedire</span>` : `<span class="pill warn">Attesa bonifico</span>`;
+    const checked = o.ids.every(x => state.selectedTodo.has(x)) ? "checked" : "";
+    const box = isPaid(o) ? "" : `<input type="checkbox" class="ov2-check" data-id="${id}" ${checked} aria-label="Seleziona ${escapeHtml(name)}">`;
+    return `<tr class="${isNew ? "is-new" : ""}" data-id="${id}" data-ids="${id}">
+      <td class="ov-check">${box}</td>
+      <td><div class="ov-who"><span class="ov-ava">${escapeHtml(initials(name))}</span><div style="min-width:0">
+        <div class="ov-name">${escapeHtml(name)}${fromSite ? ' <span class="ov-sub" style="display:inline">· dal sito</span>' : ""}${isNew ? '<span class="ov-new-tag">Nuovo</span>' : ""}</div>
+        <div class="ov-sub">${escapeHtml(itemsSummary(o))}</div></div></div></td>
+      <td class="ov-num">${formatEuro(o.total_amount)}</td>
+      <td>${pill}</td>
+      <td class="ov-when">${escapeHtml(daysAgoLabel(o.created_at))}</td>
+    </tr>`;
+  }).join("") + (todo.length > shown.length ? `<tr><td colspan="5"><a class="ov-more" data-goto="orders">Altri ${todo.length - shown.length} ordini da gestire</a></td></tr>` : "");
+
+  body.querySelectorAll(".ov2-check").forEach(cb => cb.addEventListener("change", () => {
+    cb.dataset.id.split(",").forEach(x => cb.checked ? state.selectedTodo.add(x) : state.selectedTodo.delete(x));
+    updateBulkBar();
+  }));
+  body.querySelectorAll("[data-goto]").forEach(a => a.addEventListener("click", () => switchView(a.dataset.goto)));
+  updateBulkBar();
+}
+
+function updateBulkBar() {
+  const n = document.querySelectorAll("#ov2-todo .ov2-check:checked").length;
+  const lbl = document.getElementById("ov2-selected");
+  const btn = document.getElementById("ov2-mark-paid");
+  if (lbl) { lbl.hidden = n === 0; lbl.textContent = `${n} ${n === 1 ? "selezionato" : "selezionati"}`; }
+  if (btn) btn.hidden = n === 0;
+}
+
+async function markSelectedPaid() {
+  const ids = [...state.selectedTodo];
+  if (!ids.length) return;
+  const btn = document.getElementById("ov2-mark-paid");
+  if (btn) { btn.disabled = true; btn.textContent = "Salvo…"; }
+  let ok = 0;
+  for (const id of ids) {
+    try {
+      if (SB()) await window.TavolaraSupabase.updateOrderStatus(id, "Ordine pagato");
+      else await apiRequest(`/api/admin/orders/${id}/status`, "PATCH", { status: "Ordine pagato" });
+      ok++;
+    } catch (err) {
+      showToast(`Ordine ${id} non aggiornato: ${err.message}`, "error");
+    }
+  }
+  state.selectedTodo.clear();
+  if (btn) { btn.disabled = false; btn.textContent = "Segna pagati"; }
+  if (ok) showToast(ok === 1 ? "Ordine segnato come pagato" : `${ok} ordini segnati come pagati`);
+  loadOverview();
+}
+
+function renderOverviewMatrix(active) {
+  const box = document.getElementById("ov2-matrix");
+  if (!box) return;
+  const m = { navy: {}, white: {} };
+  SIZES_ORDER.forEach(sz => { m.navy[sz] = 0; m.white[sz] = 0; });
+  active.forEach(o => orderItems(o).forEach(i => {
+    const c = orderColorCode(i), sz = orderSize(i);
+    if (m[c][sz] === undefined) m[c][sz] = 0;
+    m[c][sz] += parseInt(i.quantity, 10) || 0;
+  }));
+  const all = [...Object.values(m.navy), ...Object.values(m.white)];
+  const max = Math.max(1, ...all);
+  const heat = (v) => {
+    if (!v) return `background: rgba(255,255,255,0.04); color: var(--text-3)`;
+    const t = v / max;
+    if (t > 0.85) return `background: #8FCBFF; color: #13202F`;
+    if (t > 0.55) return `background: #6894C8; color: #fff`;
+    if (t > 0.3) return `background: #5C779E; color: #fff`;
+    return `background: #55617A; color: #fff`;
+  };
+  let html = `<div></div>${SIZES_ORDER.map(s => `<div class="ov-mh">${s}</div>`).join("")}<div class="ov-mh">Tot</div>`;
+  [["navy", "Blu"], ["white", "Bianca"]].forEach(([c, label]) => {
+    html += `<div class="ov-ml">${label}</div>`;
+    SIZES_ORDER.forEach(sz => { html += `<div class="ov-mc" style="${heat(m[c][sz])}">${m[c][sz]}</div>`; });
+    html += `<div class="ov-mt">${SIZES_ORDER.reduce((s, sz) => s + m[c][sz], 0)}</div>`;
+  });
+  const colTot = SIZES_ORDER.map(sz => m.navy[sz] + m.white[sz]);
+  const grand = colTot.reduce((a, b) => a + b, 0);
+  html += `<div class="ov-ml">Tot</div>${colTot.map(v => `<div class="ov-mt">${v}</div>`).join("")}<div class="ov-mt b">${grand}</div>`;
+  box.innerHTML = html;
+
+  let best = null;
+  [["navy", "Blu"], ["white", "Bianca"]].forEach(([c, label]) => SIZES_ORDER.forEach(sz => {
+    if (!best || m[c][sz] > best.v) best = { v: m[c][sz], label: `${label} ${sz}` };
+  }));
+  const zero = SIZES_ORDER.filter((sz, i) => colTot[i] === 0);
+  const note = document.getElementById("ov2-matrix-note");
+  if (note) note.innerHTML = grand
+    ? `Più venduta: <b>${best.label}</b> (${best.v}).${zero.length ? ` Nessuna ${zero.join(", ")}.` : ""}`
+    : "Ancora nessuna maglietta venduta in questo periodo.";
+}
+
+const ACTOR_NAMES = { "modulo clienti": "Modulo sito" };
+function actorName(email) {
+  if (!email) return "Sistema";
+  if (ACTOR_NAMES[email]) return ACTOR_NAMES[email];
+  if (state.currentUser && email === state.currentUser.email) return state.currentUser.full_name || "Tu";
+  if (email === "admin@tavolarawear.it") return "Account condiviso";
+  return email.split("@")[0];
+}
+function describeActivity(a) {
+  const ch = a.changes || {};
+  if (a.entity === "orders") {
+    if (a.action === "insert") return { verb: "nuovo ordine", what: a.summary };
+    if (a.action === "delete") return { verb: "ha tolto l'ordine", what: a.summary };
+    if (ch.status) {
+      const to = ch.status.a;
+      if (to === "Spedito / Consegnato") return { verb: "ha spedito", what: a.summary };
+      if (to === "Ordine pagato" || (ch.payment_status && ch.payment_status.a === "pagato")) return { verb: "ha segnato pagato", what: a.summary };
+      if (to === "Annullato") return { verb: "ha annullato", what: a.summary };
+      return { verb: `ha messo "${to}"`, what: a.summary };
+    }
+    if (ch.payment_status && ch.payment_status.a === "pagato") return { verb: "ha segnato pagato", what: a.summary };
+    return null;
+  }
+  if (a.entity === "expenses" && a.action === "insert") return { verb: "ha registrato una spesa", what: a.summary };
+  if (a.entity === "product_variants" && ch.is_available) return { verb: ch.is_available.a ? "ha riattivato una taglia" : "ha disattivato una taglia", what: a.summary };
+  return null;
+}
+
+async function loadActivityFeed() {
+  const box = document.getElementById("ov2-activity");
+  if (!box || !SB()) { if (box) box.innerHTML = `<div class="ov-empty">Disponibile con il database online.</div>`; return; }
+  try {
+    const rows = await window.TavolaraSupabase.getActivityLog(400);
+    const items = [];
+    let excelBatch = null;
+    for (const r of rows) {
+      const d = describeActivity(r);
+      if (!d) continue;
+      // Le sincronizzazioni Excel creano tante righe insieme: le raggruppo
+      const fromExcel = String(r.summary || "").startsWith("EXCEL-") && r.action === "insert";
+      if (fromExcel) {
+        if (excelBatch && Math.abs(new Date(excelBatch.created_at) - new Date(r.created_at)) < 60000) { excelBatch.count++; continue; }
+        excelBatch = { ...r, count: 1, excel: true };
+        items.push(excelBatch);
+        continue;
+      }
+      items.push({ ...r, d });
+      if (items.length >= 6) break;
+    }
+    if (!items.length) { box.innerHTML = `<div class="ov-empty">Qui vedrai chi ha segnato pagamenti, spedizioni e nuovi ordini.</div>`; return; }
+    box.innerHTML = items.slice(0, 5).map(r => {
+      const who = r.excel ? "Excel Drive" : actorName(r.actor_email);
+      const verb = r.excel ? `ha aggiunto ${r.count} ${r.count === 1 ? "ordine" : "ordini"}` : r.d.verb;
+      const what = r.excel ? "sincronizzazione" : (r.d.what || "");
+      return `<div class="ov-act"><span class="ov-ava">${escapeHtml(initials(who))}</span>
+        <div style="min-width:0"><div><b>${escapeHtml(who)}</b> ${escapeHtml(verb)}</div><div class="ov-sub">${escapeHtml(what)}</div></div>
+        <span class="ov-when">${escapeHtml(daysAgoLabel(r.created_at))}</span></div>`;
+    }).join("");
+  } catch (err) {
+    box.innerHTML = `<div class="ov-empty">Attività non disponibili: ${escapeHtml(err.message)}</div>`;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// NOTIFICHE NUOVI ORDINI
+// ---------------------------------------------------------------------------
+function setupNotifyBanner() {
+  const banner = document.getElementById("notify-banner");
+  if (!banner || !("Notification" in window)) return;
+  banner.hidden = Notification.permission !== "default";
+  document.getElementById("btn-enable-notify")?.addEventListener("click", async () => {
+    const res = await Notification.requestPermission();
+    banner.hidden = true;
+    showToast(res === "granted" ? "Notifiche attive su questo dispositivo" : "Notifiche non attivate: puoi abilitarle dalle impostazioni del browser", res === "granted" ? "success" : "error");
+  });
+}
+
+function notifyNewOrder(o) {
+  if (!o) return;
+  state.newOrderIds.add(String(o.id));
+  const name = `${o.customer_first_name || ""} ${o.customer_last_name || ""}`.trim() || "Nuovo cliente";
+  const fromSite = String(o.order_number || "").startsWith("TW-");
+  const title = fromSite ? "Nuovo ordine dal sito" : "Nuovo ordine";
+  const text = `${name} · ${formatEuro(o.total_amount)}`;
+
+  if ("Notification" in window && Notification.permission === "granted") {
+    try {
+      const n = new Notification(title, { body: text, icon: "/assets/brand/tavolara-logo-original.png", tag: `order-${o.id}` });
+      n.onclick = () => { window.focus(); switchView("overview"); n.close(); };
+    } catch (e) { /* alcuni browser richiedono il service worker */ }
+  }
+  const el = document.createElement("div");
+  el.className = "ov-notify";
+  el.innerHTML = `<img src="/assets/brand/tavolara-logo-original.png" alt=""><div><b>${escapeHtml(title)}</b><p>${escapeHtml(text)}</p></div><span>adesso</span>`;
+  el.addEventListener("click", () => { switchView("overview"); el.remove(); });
+  document.body.appendChild(el);
+  requestAnimationFrame(() => el.classList.add("show"));
+  setTimeout(() => { el.classList.remove("show"); setTimeout(() => el.remove(), 300); }, 7000);
+
+  // Dopo il ricaricamento della lista, la riga nuova lampeggia
+  setTimeout(() => [...document.querySelectorAll("#ov2-todo tr[data-ids]")].find(tr => tr.dataset.ids.split(",").includes(String(o.id)))?.classList.add("flash"), 900);
 }
 
 function renderSociOverviewWidget(ovRes) {
@@ -677,14 +929,14 @@ function renderOverviewCharts(chartsData) {
           {
             label: "Entrate (€)",
             data: incomesData.length ? incomesData : [0],
-            backgroundColor: "#2B6E4F",
+            backgroundColor: "#63DFA8",
             borderRadius: 4,
             maxBarThickness: 28
           },
           {
             label: "Uscite (€)",
             data: expensesData.length ? expensesData : [0],
-            backgroundColor: "#BA4A38",
+            backgroundColor: "#FF8A80",
             borderRadius: 4,
             maxBarThickness: 28
           }
@@ -704,7 +956,7 @@ function renderOverviewCharts(chartsData) {
         scales: {
           x: { grid: { display: false } },
           y: {
-            grid: { color: "#ECEAE4" },
+            grid: { color: "rgba(255,255,255,0.08)" },
             ticks: { callback: v => "€ " + v }
           }
         }
@@ -721,8 +973,8 @@ function renderOverviewCharts(chartsData) {
     const balanceData = balanceTimeline.map(d => d.balance);
 
     const grad = ctxBalance.createLinearGradient(0, 0, 0, 240);
-    grad.addColorStop(0, "rgba(196, 119, 91, 0.18)");
-    grad.addColorStop(1, "rgba(196, 119, 91, 0.0)");
+    grad.addColorStop(0, "rgba(127, 194, 255, 0.22)");
+    grad.addColorStop(1, "rgba(127, 194, 255, 0.0)");
 
     charts.balance = new Chart(ctxBalance, {
       type: "line",
@@ -731,14 +983,14 @@ function renderOverviewCharts(chartsData) {
         datasets: [{
           label: "Saldo Netto (€)",
           data: balanceData.length ? balanceData : [0],
-          borderColor: "#C4775B",
+          borderColor: "#7FC2FF",
           backgroundColor: grad,
           borderWidth: 2,
           tension: 0.35,
           fill: true,
           pointRadius: 3.5,
           pointHoverRadius: 5.5,
-          pointBackgroundColor: "#C4775B"
+          pointBackgroundColor: "#7FC2FF"
         }]
       },
       options: {
@@ -755,7 +1007,7 @@ function renderOverviewCharts(chartsData) {
         scales: {
           x: { grid: { display: false } },
           y: {
-            grid: { color: "#ECEAE4" },
+            grid: { color: "rgba(255,255,255,0.08)" },
             ticks: { callback: v => "€ " + v }
           }
         }
@@ -771,7 +1023,7 @@ function renderOverviewCharts(chartsData) {
     const values = Array.isArray(catData.values) ? catData.values : [0, 0, 0, 0];
     const labels = Array.isArray(catData.labels) ? catData.labels : ["Trasporto", "Imballaggio", "Prove", "Magliette"];
     const hasValues = values.some(v => v > 0);
-    const claudePalette = ["#3B7A9E", "#A76B29", "#6E4973", "#1F364D"];
+    const claudePalette = ["#7FC2FF", "#F7C977", "#C3A6FF", "#9DB4D3"];
 
     charts.expensesCat = new Chart(ctxCat, {
       type: "doughnut",
@@ -779,7 +1031,7 @@ function renderOverviewCharts(chartsData) {
         labels: labels,
         datasets: [{
           data: hasValues ? values : [1, 1, 1, 1],
-          backgroundColor: hasValues ? claudePalette : ["#E5E3DD", "#E5E3DD", "#E5E3DD", "#E5E3DD"],
+          backgroundColor: hasValues ? claudePalette : ["rgba(255,255,255,0.08)", "rgba(255,255,255,0.08)", "rgba(255,255,255,0.08)", "rgba(255,255,255,0.08)"],
           borderWidth: 2,
           borderColor: "#FFFFFF"
         }]
@@ -821,7 +1073,7 @@ function renderOverviewCharts(chartsData) {
             type: "bar",
             label: "Magliette Vendute",
             data: shirtsData.length ? shirtsData : [0],
-            backgroundColor: "#1F364D",
+            backgroundColor: "#9DB4D3",
             borderRadius: 4,
             maxBarThickness: 24,
             yAxisID: "y"
@@ -830,11 +1082,11 @@ function renderOverviewCharts(chartsData) {
             type: "line",
             label: "Fatturato (€)",
             data: revData.length ? revData : [0],
-            borderColor: "#C4775B",
+            borderColor: "#7FC2FF",
             borderWidth: 2,
             tension: 0.3,
             fill: false,
-            pointBackgroundColor: "#C4775B",
+            pointBackgroundColor: "#7FC2FF",
             yAxisID: "y1"
           }
         ]
@@ -858,7 +1110,7 @@ function renderOverviewCharts(chartsData) {
             type: "linear",
             display: true,
             position: "right",
-            grid: { color: "#ECEAE4" },
+            grid: { color: "rgba(255,255,255,0.08)" },
             ticks: { callback: v => "€ " + v }
           }
         }
@@ -966,7 +1218,7 @@ function renderIncomesTable(incomes) {
     const isInc = inc.status === "Incassata";
     const isConf = inc.status === "Confermata";
     const statusBg = isInc ? "rgba(5, 150, 105, 0.12)" : (isConf ? "rgba(30, 58, 138, 0.12)" : "rgba(217, 119, 6, 0.12)");
-    const statusColor = isInc ? "#059669" : (isConf ? "#1e3a8a" : "#d97706");
+    const statusColor = isInc ? "#059669" : (isConf ? "#7FC2FF" : "#d97706");
 
     const refBadge = cleanRef ? `<span class="kpi-badge" style="background: rgba(2, 132, 199, 0.1); color: #0284c7; font-weight: 700;">#${escapeHtml(cleanRef)}</span>` : "—";
 
@@ -1448,8 +1700,8 @@ function renderExpensesTrendChart(expenses) {
   const values = sortedDates.map(d => dateMap[d]);
 
   const grad = ctx.createLinearGradient(0, 0, 0, 200);
-  grad.addColorStop(0, "rgba(186, 74, 56, 0.16)");
-  grad.addColorStop(1, "rgba(186, 74, 56, 0.0)");
+  grad.addColorStop(0, "rgba(255, 138, 128, 0.2)");
+  grad.addColorStop(1, "rgba(255, 138, 128, 0.0)");
 
   charts.expensesTrend = new Chart(ctx, {
     type: "line",
@@ -1458,13 +1710,13 @@ function renderExpensesTrendChart(expenses) {
       datasets: [{
         label: "Spesa (€)",
         data: values.length ? values : [0],
-        borderColor: "#BA4A38",
+        borderColor: "#FF8A80",
         backgroundColor: grad,
         borderWidth: 2,
         tension: 0.35,
         fill: true,
         pointRadius: 3.5,
-        pointBackgroundColor: "#BA4A38"
+        pointBackgroundColor: "#FF8A80"
       }]
     },
     options: {
@@ -1481,7 +1733,7 @@ function renderExpensesTrendChart(expenses) {
       scales: {
         x: { grid: { display: false } },
         y: {
-          grid: { color: "#ECEAE4" },
+          grid: { color: "rgba(255,255,255,0.08)" },
           ticks: { callback: v => "€ " + v }
         }
       }
@@ -1870,7 +2122,7 @@ function renderColorStats(colorStats) {
         labels: colorStats.chart.labels,
         datasets: [{
           data: hasData ? colorStats.chart.values : [1, 1],
-          backgroundColor: hasData ? ["#1F364D", "#D8D5CD"] : ["#EFECE6", "#EFECE6"],
+          backgroundColor: hasData ? ["#9DB4D3", "#575E69"] : ["rgba(255,255,255,0.06)", "rgba(255,255,255,0.06)"],
           borderWidth: 2,
           borderColor: "#FFFFFF"
         }]
@@ -1927,13 +2179,13 @@ function renderSizeStats(sizeStats) {
       const tr = document.createElement("tr");
       tr.innerHTML = `
         <td class="fw-bold" style="color: var(--text-main); font-size: 15px;">${r.size}</td>
-        <td><span style="font-weight: 600; color: #1F364D;">${r.navy}</span></td>
-        <td><span style="font-weight: 600; color: #716E68;">${r.white}</span></td>
+        <td><span style="font-weight: 600; color: #9DB4D3;">${r.navy}</span></td>
+        <td><span style="font-weight: 600; color: #B3B8C1;">${r.white}</span></td>
         <td class="fw-bold" style="font-size: 14.5px;">${r.total}</td>
         <td>
           <div style="display: flex; align-items: center; justify-content: center; gap: 8px;">
             <div style="width: 70px; height: 6px; background: var(--border-main); border-radius: 3px; overflow: hidden;">
-              <div style="width: ${r.percentage}%; height: 100%; background: #C4775B; border-radius: 3px;"></div>
+              <div style="width: ${r.percentage}%; height: 100%; background: #7FC2FF; border-radius: 3px;"></div>
             </div>
             <span style="font-size: 12px; font-weight: 600; color: var(--text-secondary);">${r.percentage.toFixed(1)}%</span>
           </div>
@@ -1948,8 +2200,8 @@ function renderSizeStats(sizeStats) {
     trTot.className = "total-row";
     trTot.innerHTML = `
       <td>${tot.size}</td>
-      <td style="color: #1F364D;">${tot.navy}</td>
-      <td style="color: #716E68;">${tot.white}</td>
+      <td style="color: #9DB4D3;">${tot.navy}</td>
+      <td style="color: #B3B8C1;">${tot.white}</td>
       <td style="font-size: 16px;">${tot.total}</td>
       <td>100.0%</td>
     `;
@@ -1973,13 +2225,13 @@ function renderSizeStats(sizeStats) {
           {
             label: "Blu navy",
             data: navyData,
-            backgroundColor: "#1F364D",
+            backgroundColor: "#9DB4D3",
             borderRadius: 3
           },
           {
             label: "Bianca",
             data: whiteData,
-            backgroundColor: "#C5C1B8",
+            backgroundColor: "#6B727D",
             borderRadius: 3
           }
         ]
@@ -1994,7 +2246,7 @@ function renderSizeStats(sizeStats) {
           x: { stacked: true, grid: { display: false } },
           y: {
             stacked: true,
-            grid: { color: "#ECEAE4" },
+            grid: { color: "rgba(255,255,255,0.08)" },
             ticks: { precision: 0 }
           }
         }
@@ -2200,8 +2452,8 @@ function renderSociCharts(chartsData, palaNet, leoNet, palaRatio, leoRatio) {
         labels: [`Utile Andrea (Pala) ${pPala}%`, `Utile Leonardo (Leo) ${pLeo}%`],
         datasets: [{
           data: [palaNet > 0 ? palaNet : 50, leoNet > 0 ? leoNet : 50],
-          backgroundColor: ["#1B365D", "#C4775B"],
-          hoverBackgroundColor: ["#2B4C7E", "#D9886C"],
+          backgroundColor: ["#7FC2FF", "#7FC2FF"],
+          hoverBackgroundColor: ["#7FC2FF", "#9CD0FF"],
           borderWidth: 2,
           borderColor: "#FFFFFF"
         }]
@@ -2247,13 +2499,13 @@ function renderSociCharts(chartsData, palaNet, leoNet, palaRatio, leoRatio) {
           {
             label: "Quota Pala (Cumulativa)",
             data: dataPala.length > 0 ? dataPala : [palaNet],
-            backgroundColor: "#1B365D",
+            backgroundColor: "#7FC2FF",
             borderRadius: 6
           },
           {
             label: "Quota Leo (Cumulativa)",
             data: dataLeo.length > 0 ? dataLeo : [leoNet],
-            backgroundColor: "#C4775B",
+            backgroundColor: "#7FC2FF",
             borderRadius: 6
           }
         ]
@@ -2342,8 +2594,8 @@ function renderSociOrdersTable(orders) {
         <td>${formatEuro(o.revenue)}</td>
         <td>${formatEuro(o.costs)}</td>
         <td><strong class="emerald-val">${formatEuro(o.profit)}</strong></td>
-        <td><strong style="color: #1B365D;">${formatEuro(o.pala_share)}</strong></td>
-        <td><strong style="color: #C4775B;">${formatEuro(o.leo_share)}</strong></td>
+        <td><strong style="color: #7FC2FF;">${formatEuro(o.pala_share)}</strong></td>
+        <td><strong style="color: #7FC2FF;">${formatEuro(o.leo_share)}</strong></td>
         <td>${statusBadge}</td>
       </tr>
     `;
@@ -2356,7 +2608,7 @@ function renderSociOrdersTable(orders) {
 
   const totalSumLabel = document.getElementById("soci-orders-total-sum");
   if (totalSumLabel) {
-    totalSumLabel.innerHTML = `Totale Utile Registro: <strong>${formatEuro(sumProfit)}</strong> (Pala: <strong style="color: #1B365D;">${formatEuro(sumPala)}</strong> | Leo: <strong style="color: #C4775B;">${formatEuro(sumLeo)}</strong>)`;
+    totalSumLabel.innerHTML = `Totale Utile Registro: <strong>${formatEuro(sumProfit)}</strong> (Pala: <strong style="color: #7FC2FF;">${formatEuro(sumPala)}</strong> | Leo: <strong style="color: #7FC2FF;">${formatEuro(sumLeo)}</strong>)`;
   }
 }
 
@@ -2717,7 +2969,12 @@ async function loadExcelStatus() {
     const sideStats = document.getElementById("side-excel-stats");
     const sideBadge = document.getElementById("side-excel-badge");
     if (sideFilename) sideFilename.textContent = res.file_name;
-    if (sideStats) sideStats.textContent = `${res.orders_count} ordini · ${formatEuro(res.total_revenue)}`;
+    if (sideStats) {
+      const t = res.last_synced ? new Date(res.last_synced).toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" }) : "";
+      sideStats.textContent = res.is_connected ? `Aggiornato alle ${t} · ${res.orders_count} righe` : "Non collegato: clicca per collegarlo";
+    }
+    const sideDot = document.getElementById("side-excel-dot");
+    if (sideDot) sideDot.className = "dot" + (res.is_connected ? "" : " warn");
     if (sideBadge) {
       sideBadge.textContent = res.is_connected ? "Live" : "Offline";
       sideBadge.className = `status-pill ${res.is_connected ? "incassata" : "in-attesa"}`;
@@ -2884,8 +3141,12 @@ function setupSupabaseRealtime() {
       { event: "*", schema: "public", table: "orders" },
       (payload) => {
         console.log("[Realtime Supabase] Ordine:", payload.eventType, payload.new || payload.old);
-        const eventLabel = payload.eventType === "INSERT" ? "⚡ Nuovo ordine ricevuto dal modulo!" : "⚡ Ordine aggiornato!";
-        triggerRealtimeRefresh(eventLabel);
+        if (payload.eventType === "INSERT" && !String(payload.new?.order_number || "").startsWith("EXCEL-")) {
+          notifyNewOrder(payload.new);
+          triggerRealtimeRefresh(null);
+        } else {
+          triggerRealtimeRefresh(null);
+        }
       }
     );
 
@@ -2895,7 +3156,7 @@ function setupSupabaseRealtime() {
       { event: "*", schema: "public", table: "transactions" },
       (payload) => {
         console.log("[Realtime Supabase] Movimento incasso:", payload.eventType);
-        triggerRealtimeRefresh("⚡ Incasso registrato / aggiornato!");
+        triggerRealtimeRefresh(null);
       }
     );
 
@@ -2905,7 +3166,7 @@ function setupSupabaseRealtime() {
       { event: "*", schema: "public", table: "expenses" },
       (payload) => {
         console.log("[Realtime Supabase] Spesa registrata:", payload.eventType);
-        triggerRealtimeRefresh("⚡ Spesa registrata / aggiornata!");
+        triggerRealtimeRefresh(null);
       }
     );
 
@@ -2996,6 +3257,13 @@ async function loadInitialData() {
     setupSupabaseRealtime();
   }
   setupPeriodicRefresh();
+  if (!state._overviewWired) {
+    state._overviewWired = true;
+    setupNotifyBanner();
+    document.getElementById("ov2-mark-paid")?.addEventListener("click", markSelectedPaid);
+    document.getElementById("ov2-see-all")?.addEventListener("click", () => switchView("orders"));
+    document.getElementById("ov2-goto-insights")?.addEventListener("click", () => switchView("insights"));
+  }
   await loadExcelStatus();
   startDriveAutoSync();
   switchView("overview");

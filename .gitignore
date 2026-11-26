@@ -42,3 +42,4 @@ data/*.xlsx
 .claude/
 CLAUDE_HANDOFF/
 !data/.gitkeep
+design-proposte/

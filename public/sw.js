@@ -3,7 +3,7 @@
  * Ensures every GitHub/Vercel deploy updates immediately across all mobile devices.
  */
 
-const CACHE_NAME = "tavolara-pwa-v19";
+const CACHE_NAME = "tavolara-pwa-v20";
 
 self.addEventListener("install", (event) => {
   // Take control immediately

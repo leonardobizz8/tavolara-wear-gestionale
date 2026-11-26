@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Tavolara Wear — Gestionale Finanziario & Business Hub</title>
+  <title>Tavolara · Gestionale</title>
   <meta name="robots" content="noindex, nofollow">
-  <meta name="theme-color" content="#F8F7F4">
+  <meta name="theme-color" content="#30343B">
   <meta name="format-detection" content="telephone=no">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -19,11 +19,8 @@
   <meta name="apple-mobile-web-app-title" content="Tavolara Wear">
   
   <!-- Claude Editorial Typography Fonts (Newsreader Serif + Plus Jakarta Sans) -->
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
   
-  <link rel="stylesheet" href="/css/admin.css?v=10.0">
+  <link rel="stylesheet" href="/css/admin.css?v=20.0">
   
   <!-- Local self-contained Chart.js -->
   <script src="/js/chart.umd.min.js"></script>
@@ -42,8 +39,8 @@
           <path d="M2 12l10 5 10-5"></path>
         </svg>
       </div>
-      <h2 class="login-title">Tavolara Wear</h2>
-      <p class="login-subtitle">Gestionale Finanziario & Business Hub Riservato ai Soci</p>
+      <h2 class="login-title">Gestionale</h2>
+      <p class="login-subtitle">Accesso riservato ai soci</p>
 
       <form id="login-form" action="javascript:void(0);" onsubmit="return false;">
         <div class="login-input-group">
@@ -56,7 +53,7 @@
         </div>
         <p id="login-error" class="login-error"></p>
         <button type="submit" class="apple-btn apple-btn-primary" style="width: 100%; padding: 12px;" id="btn-login">
-          Accedi al Gestionale
+          Accedi
         </button>
       </form>
     </div>
@@ -72,110 +69,33 @@
     <!-- ------------------------------------------------------------ -->
     <aside class="sidebar" id="sidebar">
       <div class="sidebar-header">
-        <div class="sidebar-monogram">TW</div>
-        <div class="sidebar-brand-info">
-          <span class="sidebar-brand-name">Tavolara Wear</span>
-        </div>
+        <img class="sidebar-logo" src="/assets/brand/tavolara-logo-white.png" alt="Tavolara">
+        <span class="sidebar-logo-sub">Gestionale</span>
       </div>
-
       <div class="sidebar-content">
-        <!-- Core Financial Navigation -->
-        <div>
-          <div class="sidebar-section-title">Gestionale Principale</div>
-          <nav class="sidebar-nav-group">
-            <a class="sidebar-link active" data-view="overview">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>
-              <span>Overview</span>
-            </a>
-
-            <a class="sidebar-link" data-view="soci">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-              <span>Utile Soci (Pala & Leo)</span>
-              <span class="sidebar-badge" id="side-badge-soci" style="background: #EBF3FA; color: #1B365D;">50/50</span>
-            </a>
-
-            <a class="sidebar-link" data-view="attivo">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/></svg>
-              <span>Attivo (Entrate)</span>
-              <span class="sidebar-badge" id="side-badge-incomes">0</span>
-            </a>
-
-            <a class="sidebar-link" data-view="passivo">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><line x1="17" y1="7" x2="7" y2="17"/><polyline points="17 17 7 17 7 7"/></svg>
-              <span>Passivo (Uscite)</span>
-              <span class="sidebar-badge" id="side-badge-expenses">0</span>
-            </a>
-
-            <a class="sidebar-link" data-view="insights">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M21.21 15.89A10 10 0 1 1 8 2.83"/><path d="M22 12A10 10 0 0 0 12 2v10z"/></svg>
-              <span>Insights & Analytics</span>
-            </a>
-          </nav>
-        </div>
-
-        <!-- Operations & Store Navigation -->
-        <div>
-          <div class="sidebar-section-title">Operatività & Negozio</div>
-          <nav class="sidebar-nav-group">
-            <a class="sidebar-link" data-view="orders">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
-              <span>Ordini Clienti</span>
-              <span class="sidebar-badge" id="side-badge-orders">0</span>
-            </a>
-
-            <a class="sidebar-link" data-view="config">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-              <span>Impostazioni & Stock</span>
-            </a>
-          </nav>
-        </div>
-
-        <!-- Quick Actions Card inside Sidebar -->
-        <div style="margin-top: auto; padding-top: 10px;">
-          <!-- Supabase Connection Widget -->
-          <div class="glass-card" style="padding: 12px 14px; margin-bottom: 10px;" id="sidebar-supabase-card">
-            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px;">
-              <span style="font-size: 11px; font-weight: 700; text-transform: uppercase; color: var(--brand-navy); letter-spacing: 0.5px;">Database Supabase</span>
-              <span class="status-pill incassata" style="font-size: 10px; padding: 2px 6px;" id="side-supabase-badge">Attivo</span>
-            </div>
-            <div style="font-size: 12px; font-weight: 600; color: var(--text-main); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" id="side-supabase-project">Tavolara Wear</div>
-            <div style="font-size: 11px; color: var(--text-muted); margin-top: 2px;" id="side-supabase-status">Centralizzato · Cloud RLS</div>
-          </div>
-
-          <!-- Excel Live Connection Widget -->
-          <div class="glass-card" style="padding: 12px 14px; margin-bottom: 10px; cursor: pointer; transition: transform 0.15s ease;" id="sidebar-excel-card" title="Clicca per gestire il file Excel collegato">
-            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px;">
-              <span style="font-size: 11px; font-weight: 700; text-transform: uppercase; color: var(--brand-navy); letter-spacing: 0.5px;">Excel Collegato</span>
-              <span class="status-pill incassata" style="font-size: 10px; padding: 2px 6px;" id="side-excel-badge">Live</span>
-            </div>
-            <div style="font-size: 12px; font-weight: 600; color: var(--text-main); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" id="side-excel-filename">tavolara_ordini_live.xlsx</div>
-            <div style="font-size: 11px; color: var(--text-muted); margin-top: 2px;" id="side-excel-stats">58 ordini · 1.420 €</div>
-          </div>
-
-          <a href="/modulo" target="_blank" class="apple-btn apple-btn-secondary apple-btn-sm" style="width: 100%; justify-content: space-between; margin-bottom: 8px;">
-            <span>↗ Modulo Clienti</span>
-            <span style="font-size: 11px; opacity: 0.6;">Online</span>
-          </a>
-
-          <button type="button" class="apple-btn apple-btn-ghost apple-btn-sm" id="btn-force-update" style="width: 100%; justify-content: center; font-size: 11.5px; margin-bottom: 4px;" title="Forza il ricaricamento dell'ultima versione">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg>
-            <span>Aggiorna App</span>
-          </button>
+        <nav class="sidebar-nav-group" aria-label="Sezioni del gestionale">
+          <a class="sidebar-link active" data-view="overview"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13h8V3H3zM13 21h8V11h-8zM3 21h8v-6H3zM13 3v6h8V3z"/></svg><span>Panoramica</span></a>
+          <a class="sidebar-link" data-view="orders"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4zM3 6h18M16 10a4 4 0 0 1-8 0"/></svg><span>Ordini</span><span class="sidebar-badge" id="side-badge-orders">0</span></a>
+          <a class="sidebar-link" data-view="attivo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 7h20v12H2zM2 11h20M6 15h4"/></svg><span>Incassi</span><span class="sidebar-badge" id="side-badge-incomes">0</span></a>
+          <a class="sidebar-link" data-view="passivo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg><span>Spese</span><span class="sidebar-badge" id="side-badge-expenses">0</span></a>
+          <a class="sidebar-link" data-view="soci"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></svg><span>Soci</span></a>
+          <a class="sidebar-link" data-view="insights"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.4 18.6 15 6l-3 2-3-2-5.4 12.6A1 1 0 0 0 4.5 20h15a1 1 0 0 0 .9-1.4zM9 6l3-4 3 4"/></svg><span>Taglie e colori</span></a>
+          <a class="sidebar-link" data-view="config"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>Impostazioni</span></a>
+        </nav>
+        <div class="sidebar-status" id="sidebar-excel-card" title="Gestisci il file Excel collegato">
+          <b>Excel su Google Drive</b>
+          <span><span class="dot" id="side-excel-dot"></span><span id="side-excel-stats">Controllo in corso…</span></span>
         </div>
       </div>
-
       <div class="sidebar-footer">
         <div class="sidebar-user">
-          <div class="sidebar-user-avatar">TW</div>
+          <div class="sidebar-user-avatar" id="current-user-initials">TW</div>
           <div class="sidebar-user-info">
-            <span class="sidebar-user-name" id="current-user-label">Soci Tavolara Wear</span>
-            <span class="sidebar-user-status">Connesso</span>
+            <span class="sidebar-user-name" id="current-user-label">Soci Tavolara</span>
+            <a class="sidebar-user-status" href="/modulo" target="_blank" rel="noopener">Apri il modulo clienti</a>
           </div>
         </div>
-        <button type="button" class="apple-btn apple-btn-ghost apple-btn-sm" id="btn-logout" style="width: 100%; justify-content: flex-start;">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
-          Disconnetti
-        </button>
+        <button type="button" class="apple-btn apple-btn-ghost apple-btn-sm" id="btn-logout">Esci</button>
       </div>
     </aside>
 
@@ -201,11 +121,9 @@
           <div class="segmented-control" id="time-filter-control">
             <button type="button" class="segment-item active" data-period="all">Tutto</button>
             <button type="button" class="segment-item" data-period="month">Mese</button>
-            <button type="button" class="segment-item" data-period="quarter">Trimestre</button>
-            <button type="button" class="segment-item" data-period="year">Anno</button>
             <button type="button" class="segment-item" data-period="week">Settimana</button>
             <button type="button" class="segment-item" data-period="today">Oggi</button>
-            <button type="button" class="segment-item" data-period="custom">📅 Date</button>
+            <button type="button" class="segment-item" data-period="custom">Date</button>
           </div>
 
           <!-- Custom Date Pickers (Shown when custom active) -->
@@ -219,19 +137,13 @@
           <!-- Excel Sync Pill Button -->
           <button type="button" class="apple-btn apple-btn-secondary apple-btn-sm" id="btn-open-excel-modal" title="Stato collegamento file Excel">
             <span style="width: 7px; height: 7px; border-radius: 50%; background: var(--olive); display: inline-block;" id="header-excel-dot"></span>
-            <span id="header-excel-label">Excel: 58 Ordini</span>
+            <span id="header-excel-label">Excel</span>
           </button>
 
           <!-- Quick Action Buttons -->
-          <button type="button" class="apple-btn apple-btn-emerald apple-btn-sm" id="btn-quick-add-income">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-            + Entrata
-          </button>
+          <button type="button" class="apple-btn apple-btn-secondary apple-btn-sm" id="btn-quick-add-income">Nuova entrata</button>
 
-          <button type="button" class="apple-btn apple-btn-rose apple-btn-sm" id="btn-quick-add-expense">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-            + Spesa
-          </button>
+          <button type="button" class="apple-btn apple-btn-primary apple-btn-sm" id="btn-quick-add-expense">Nuova spesa</button>
         </div>
       </header>
 
@@ -242,221 +154,55 @@
         <!-- VIEW 1: OVERVIEW -->
         <!-- ======================================================== -->
         <section id="view-overview" class="view-section active">
-          
-          <!-- 4 Hero KPI Cards -->
-          <div class="kpi-hero-grid">
-            <!-- Totale Entrate -->
-            <div class="glass-card kpi-card">
-              <div class="kpi-card-header">
-                <span class="kpi-label">Totale Entrate</span>
-                <div class="kpi-icon-pill emerald">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/></svg>
-                </div>
-              </div>
-              <div class="kpi-value emerald-val" id="ov-total-incomes">€ 0,00</div>
-              <div class="kpi-footer">
-                <span id="ov-incomes-sub">Incassate: € 0,00</span>
-                <span class="kpi-badge positive" id="ov-incomes-badge">Attivo</span>
-              </div>
+          <div class="notify-banner" id="notify-banner" hidden>
+            <span>Attiva le notifiche per sapere subito quando arriva un ordine, anche con il gestionale in secondo piano.</span>
+            <button type="button" class="apple-btn apple-btn-primary apple-btn-sm" id="btn-enable-notify">Attiva notifiche</button>
+          </div>
+          <div class="ov-kpis">
+            <div class="ov-card ov-kpi">
+              <div class="ov-label">Da incassare</div>
+              <div class="ov-big" id="ov2-due">0 €</div>
+              <div class="ov-hint" id="ov2-due-hint">Caricamento…</div>
+              <div class="ov-progress" title="Quota già incassata"><div id="ov2-progress"></div></div>
             </div>
-
-            <!-- Totale Uscite -->
-            <div class="glass-card kpi-card">
-              <div class="kpi-card-header">
-                <span class="kpi-label">Totale Uscite</span>
-                <div class="kpi-icon-pill rose">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="17" y1="7" x2="7" y2="17"/><polyline points="17 17 7 17 7 7"/></svg>
-                </div>
-              </div>
-              <div class="kpi-value rose-val" id="ov-total-expenses">€ 0,00</div>
-              <div class="kpi-footer">
-                <span id="ov-expenses-sub">4 categorie monitorate</span>
-                <span class="kpi-badge negative" id="ov-expenses-badge">Passivo</span>
-              </div>
+            <div class="ov-card ov-kpi">
+              <div class="ov-label"><i style="background: var(--good)"></i>Incassato</div>
+              <div class="ov-mid" id="ov2-paid" style="color: var(--good)">0 €</div>
+              <div class="ov-hint" id="ov2-paid-hint"></div>
             </div>
-
-            <!-- Saldo Attuale -->
-            <div class="glass-card kpi-card">
-              <div class="kpi-card-header">
-                <span class="kpi-label">Saldo Attuale</span>
-                <div class="kpi-icon-pill navy">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="20" height="14" rx="2" ry="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>
-                </div>
-              </div>
-              <div class="kpi-value" id="ov-current-balance">€ 0,00</div>
-              <div class="kpi-footer">
-                <span>Entrate − Uscite</span>
-                <span class="kpi-badge" id="ov-balance-badge">Netto</span>
-              </div>
+            <div class="ov-card ov-kpi">
+              <div class="ov-label"><i style="background: var(--warn)"></i>Da spedire</div>
+              <div class="ov-mid" id="ov2-ship">0</div>
+              <div class="ov-hint" id="ov2-ship-hint">ordini pagati che aspettano</div>
             </div>
-
-            <!-- Utile Lordo -->
-            <div class="glass-card kpi-card">
-              <div class="kpi-card-header">
-                <span class="kpi-label">Utile Lordo</span>
-                <div class="kpi-icon-pill amber">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>
-                </div>
-              </div>
-              <div class="kpi-value" id="ov-gross-profit">€ 0,00</div>
-              <div class="kpi-footer">
-                <span id="ov-gross-margin">Margine: 0.0%</span>
-                <span class="kpi-badge positive" id="ov-margin-badge">Produzione</span>
-              </div>
+            <div class="ov-card ov-kpi">
+              <div class="ov-label">Utile previsto</div>
+              <div class="ov-mid" id="ov2-profit">0 €</div>
+              <div class="ov-hint" id="ov2-profit-hint"></div>
             </div>
           </div>
 
-          <!-- 4 Secondary KPI Cards -->
-          <div class="kpi-secondary-grid">
-            <div class="glass-card kpi-subcard">
-              <div class="kpi-subcard-icon">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.38 3.46L16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v10a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23z"/></svg>
-              </div>
-              <div class="kpi-subcard-content">
-                <span class="kpi-subcard-label">Magliette Vendute</span>
-                <span class="kpi-subcard-val" id="ov-shirts-sold">0</span>
-              </div>
-            </div>
-
-            <div class="glass-card kpi-subcard">
-              <div class="kpi-subcard-icon">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
-              </div>
-              <div class="kpi-subcard-content">
-                <span class="kpi-subcard-label">Ordini Ricevuti</span>
-                <span class="kpi-subcard-val" id="ov-orders-count">0</span>
-              </div>
-            </div>
-
-            <div class="glass-card kpi-subcard">
-              <div class="kpi-subcard-icon">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><line x1="12" y1="18" x2="12" y2="20"/><line x1="12" y1="4" x2="12" y2="6"/></svg>
-              </div>
-              <div class="kpi-subcard-content">
-                <span class="kpi-subcard-label">Costo Medio / Maglietta</span>
-                <span class="kpi-subcard-val" id="ov-avg-shirt-cost">€ 0,00</span>
-              </div>
-            </div>
-
-            <div class="glass-card kpi-subcard">
-              <div class="kpi-subcard-icon">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
-              </div>
-              <div class="kpi-subcard-content">
-                <span class="kpi-subcard-label">Ricavo Medio / Ordine</span>
-                <span class="kpi-subcard-val" id="ov-avg-order-rev">€ 0,00</span>
-              </div>
-            </div>
-          </div>
-
-          <!-- Executive Partner Profit Preview Card -->
-          <div class="glass-card soci-overview-card" id="ov-soci-card">
-            <div class="soci-overview-header">
-              <div class="soci-overview-title-group">
-                <div class="soci-overview-icon">
-                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-                </div>
-                <div>
-                  <h3 class="soci-overview-title">Ripartizione Utili Soci · Tavolara Wear</h3>
-                  <span class="soci-overview-sub">Divisione margine utile tra Andrea Palamidesi (Pala) & Leonardo Bizzotto (Leo)</span>
+          <div class="ov-grid">
+            <div class="ov-card ov-panel">
+              <div class="ov-ph">
+                <h2>Da gestire</h2>
+                <div class="ov-bulk">
+                  <b id="ov2-selected" hidden></b>
+                  <button type="button" class="apple-btn apple-btn-primary apple-btn-sm" id="ov2-mark-paid" hidden>Segna pagati</button>
+                  <a id="ov2-see-all">Vedi tutti</a>
                 </div>
               </div>
-              <div class="soci-overview-actions">
-                <span class="status-pill incassata" id="ov-soci-ratio-pill">Quote 50 / 50</span>
-                <button type="button" class="apple-btn apple-btn-secondary apple-btn-sm" id="btn-goto-soci-view" style="font-size: 12px; gap: 6px;">
-                  <span>Dettaglio Utili Soci</span>
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg>
-                </button>
-              </div>
+              <table class="ov-table"><tbody id="ov2-todo"><tr><td class="ov-empty">Caricamento ordini…</td></tr></tbody></table>
             </div>
-
-            <div class="soci-overview-grid">
-              <!-- Utile Totale Netto -->
-              <div class="soci-overview-col soci-total-col">
-                <span class="soci-col-label">Utile Netto Complessivo</span>
-                <div class="soci-col-val" id="ov-soci-total-profit">€ 0,00</div>
-                <span class="soci-col-sub" id="ov-soci-total-sub">Incassi − Costi produzione</span>
+            <div class="ov-right">
+              <div class="ov-card ov-panel">
+                <div class="ov-ph"><h2>Taglie e colori</h2><a id="ov2-goto-insights">Dettagli</a></div>
+                <div class="ov-matrix" id="ov2-matrix"></div>
+                <div class="ov-note" id="ov2-matrix-note"></div>
               </div>
-
-              <!-- Utile Pala -->
-              <div class="soci-overview-col soci-pala-col">
-                <div class="soci-col-partner-header">
-                  <div class="soci-avatar avatar-pala">AP</div>
-                  <div>
-                    <span class="soci-col-name">Andrea Palamidesi</span>
-                    <span class="soci-col-tag">Utile Pala · 50%</span>
-                  </div>
-                </div>
-                <div class="soci-col-val emerald-val" id="ov-soci-pala-profit">€ 0,00</div>
-                <span class="soci-col-sub" id="ov-soci-pala-sub">Disponibile: € 0,00</span>
-              </div>
-
-              <!-- Utile Leo -->
-              <div class="soci-overview-col soci-leo-col">
-                <div class="soci-col-partner-header">
-                  <div class="soci-avatar avatar-leo">LB</div>
-                  <div>
-                    <span class="soci-col-name">Leonardo Bizzotto</span>
-                    <span class="soci-col-tag">Utile Leo · 50%</span>
-                  </div>
-                </div>
-                <div class="soci-col-val emerald-val" id="ov-soci-leo-profit">€ 0,00</div>
-                <span class="soci-col-sub" id="ov-soci-leo-sub">Disponibile: € 0,00</span>
-              </div>
-            </div>
-          </div>
-
-          <!-- 4 Modern Gradient Charts Grid -->
-          <div class="charts-grid-2x2">
-            <!-- Chart 1: Entrate e Uscite nel Tempo -->
-            <div class="glass-card chart-card">
-              <div class="chart-header">
-                <div class="chart-title-group">
-                  <h3 class="chart-title">Entrate e Uscite nel Tempo</h3>
-                  <span class="chart-subtitle">Confronto flussi di cassa giornalieri</span>
-                </div>
-              </div>
-              <div class="chart-container">
-                <canvas id="chart-cashflow"></canvas>
-              </div>
-            </div>
-
-            <!-- Chart 2: Andamento del Saldo -->
-            <div class="glass-card chart-card">
-              <div class="chart-header">
-                <div class="chart-title-group">
-                  <h3 class="chart-title">Andamento del Saldo</h3>
-                  <span class="chart-subtitle">Evoluzione cumulativa del patrimonio netto</span>
-                </div>
-              </div>
-              <div class="chart-container">
-                <canvas id="chart-balance"></canvas>
-              </div>
-            </div>
-
-            <!-- Chart 3: Distribuzione delle Spese per Categoria -->
-            <div class="glass-card chart-card">
-              <div class="chart-header">
-                <div class="chart-title-group">
-                  <h3 class="chart-title">Distribuzione Spese per Categoria</h3>
-                  <span class="chart-subtitle">Trasporto, Imballaggio, Prove, Magliette</span>
-                </div>
-              </div>
-              <div class="chart-container">
-                <canvas id="chart-expenses-cat"></canvas>
-              </div>
-            </div>
-
-            <!-- Chart 4: Andamento delle Vendite -->
-            <div class="glass-card chart-card">
-              <div class="chart-header">
-                <div class="chart-title-group">
-                  <h3 class="chart-title">Andamento Vendite Magliette</h3>
-                  <span class="chart-subtitle">Volume capi venduti nel tempo</span>
-                </div>
-              </div>
-              <div class="chart-container">
-                <canvas id="chart-sales"></canvas>
+              <div class="ov-card ov-panel">
+                <div class="ov-ph"><h2>Attività recenti</h2></div>
+                <div id="ov2-activity"><div class="ov-empty">Caricamento…</div></div>
               </div>
             </div>
           </div>
@@ -518,7 +264,7 @@
             </div>
 
             <!-- Utile Pala -->
-            <div class="glass-card kpi-card" style="border-top: 3px solid #1B365D;">
+            <div class="glass-card kpi-card" style="border-top: 3px solid #7FC2FF;">
               <div class="kpi-card-header">
                 <div style="display: flex; align-items: center; gap: 8px;">
                   <div class="soci-avatar avatar-pala" style="width: 26px; height: 26px; font-size: 11px;">AP</div>
@@ -534,7 +280,7 @@
             </div>
 
             <!-- Utile Leo -->
-            <div class="glass-card kpi-card" style="border-top: 3px solid #C4775B;">
+            <div class="glass-card kpi-card" style="border-top: 3px solid #7FC2FF;">
               <div class="kpi-card-header">
                 <div style="display: flex; align-items: center; gap: 8px;">
                   <div class="soci-avatar avatar-leo" style="width: 26px; height: 26px; font-size: 11px;">LB</div>
@@ -812,8 +558,8 @@
                     <th>Incasso</th>
                     <th>Costi</th>
                     <th>Utile Ordine</th>
-                    <th style="color: #1B365D;">Quota Pala (50%)</th>
-                    <th style="color: #C4775B;">Quota Leo (50%)</th>
+                    <th style="color: #7FC2FF;">Quota Pala (50%)</th>
+                    <th style="color: #7FC2FF;">Quota Leo (50%)</th>
                     <th>Stato</th>
                   </tr>
                 </thead>
@@ -1095,7 +841,7 @@
                       <span class="color-metric-count" id="ins-navy-count">0 capi</span>
                     </div>
                     <div class="color-metric-bar">
-                      <div class="color-metric-bar-fill" id="ins-navy-bar" style="width: 0%; background: #003760;"></div>
+                      <div class="color-metric-bar-fill" id="ins-navy-bar" style="width: 0%; background: #7FC2FF;"></div>
                     </div>
                     <div style="display: flex; justify-content: space-between; font-size: 11.5px; color: var(--text-muted); margin-top: 4px;">
                       <span>Percentuale vendite</span>
@@ -1115,7 +861,7 @@
                       <span class="color-metric-count" id="ins-white-count">0 capi</span>
                     </div>
                     <div class="color-metric-bar">
-                      <div class="color-metric-bar-fill" id="ins-white-bar" style="width: 0%; background: #94a3b8;"></div>
+                      <div class="color-metric-bar-fill" id="ins-white-bar" style="width: 0%; background: #B3B8C1;"></div>
                     </div>
                     <div style="display: flex; justify-content: space-between; font-size: 11.5px; color: var(--text-muted); margin-top: 4px;">
                       <span>Percentuale vendite</span>
@@ -1664,7 +1410,7 @@
         <button type="button" class="modal-close-btn" data-close-modal="modal-sync-orders">✕</button>
       </div>
       <div class="modal-body">
-        <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; padding: 10px 14px; background: rgba(5, 150, 105, 0.08); border: 1px solid rgba(5, 150, 105, 0.2); border-radius: var(--radius-sm);">
+        <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; padding: 10px 14px; background: rgba(99,223,168,0.1); border: 1px solid rgba(99,223,168,0.25); border-radius: var(--radius-sm);">
           <div>
             <strong style="font-size: 13px; color: var(--text-main);">Sincronizzazione Rapida Multipla</strong>
             <div style="font-size: 11.5px; color: var(--text-muted);" id="sync-modal-count-info">Caricamento ordini...</div>
@@ -1710,7 +1456,7 @@
     <div class="modal-sheet" style="max-width: 640px;">
       <div class="modal-header">
         <div style="display: flex; align-items: center; gap: 10px;">
-          <div style="width: 32px; height: 32px; border-radius: 8px; background: rgba(5, 150, 105, 0.12); color: var(--emerald); display: flex; align-items: center; justify-content: center;">
+          <div style="width: 32px; height: 32px; border-radius: 8px; background: rgba(99,223,168,0.15); color: var(--emerald); display: flex; align-items: center; justify-content: center;">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
           </div>
           <div>
@@ -1824,19 +1570,19 @@
   <nav class="mobile-bottom-nav" id="mobile-bottom-nav">
     <button type="button" class="mobile-nav-btn active" data-view="overview">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>
-      <span>Overview</span>
+      <span>Panoramica</span>
     </button>
     <button type="button" class="mobile-nav-btn" data-view="soci">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-      <span>Utili Soci</span>
+      <span>Soci</span>
     </button>
     <button type="button" class="mobile-nav-btn" data-view="attivo">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/></svg>
-      <span>Entrate</span>
+      <span>Incassi</span>
     </button>
     <button type="button" class="mobile-nav-btn" data-view="passivo">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><line x1="17" y1="7" x2="7" y2="17"/><polyline points="17 17 7 17 7 7"/></svg>
-      <span>Uscite</span>
+      <span>Spese</span>
     </button>
     <button type="button" class="mobile-nav-btn" data-view="orders">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>
@@ -1872,6 +1618,6 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
   <script src="/js/supabaseClient.js?v=4.0"></script>
   <!-- App Logic -->
-  <script src="/js/admin.js?v=9.0"></script>
+  <script src="/js/admin.js?v=20.0"></script>
 </body>
 </html>
