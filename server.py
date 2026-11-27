@@ -20,6 +20,7 @@ from database import get_db, init_db, hash_password
 import financial
 import excel_sync
 import supabase_rest as sb
+import google_sheet_sync
 
 PORT = 8080
 STATIC_DIR = os.path.join(os.path.dirname(__file__), "public") if os.path.isdir(os.path.join(os.path.dirname(__file__), "public")) else os.path.join(os.path.dirname(__file__), "static")
@@ -147,6 +148,23 @@ class TavolaraHandler(http.server.SimpleHTTPRequestHandler):
                 send_json(self, {"variants": sb.public_variants()})
             except sb.SupabaseError as e:
                 send_error_json(self, e.args[0], status=502)
+            return
+
+        # Modulo "spedizione e pagamento" per chi ha già ordinato
+        if path.startswith("/api/spedizione/"):
+            token = path.split("/api/spedizione/", 1)[1].strip()
+            if not sb.is_configured():
+                send_error_json(self, "Servizio non disponibile.", status=503)
+                return
+            try:
+                res = sb.rpc("get_customer_shipping", {"p_token": token})
+            except sb.SupabaseError as e:
+                send_error_json(self, e.args[0], status=502)
+                return
+            if not res:
+                send_error_json(self, "Link non valido o scaduto.", status=404)
+                return
+            send_json(self, res)
             return
 
         if path.startswith("/api/orders/token/") and sb.is_configured():
@@ -586,6 +604,10 @@ class TavolaraHandler(http.server.SimpleHTTPRequestHandler):
             self.serve_file(os.path.join(STATIC_DIR, "modulo.html"), "text/html; charset=utf-8")
             return
 
+        if path == "/spedizione" or path.startswith("/spedizione/"):
+            self.serve_file(os.path.join(STATIC_DIR, "spedizione.html"), "text/html; charset=utf-8")
+            return
+
         # All other non-file paths serve the GESTIONALE SPA
         if path in ["/", "/admin", "/admin/", "/admin/index.html", "/gestionale", "/dashboard", "/index.html", "/login", "/overview", "/attivo", "/passivo", "/entrate", "/uscite", "/ordini", "/insights", "/settings"] or not os.path.splitext(path)[1]:
             self.serve_file(os.path.join(STATIC_DIR, "admin.html"), "text/html; charset=utf-8")
@@ -603,6 +625,28 @@ class TavolaraHandler(http.server.SimpleHTTPRequestHandler):
         # -----------------------------
         # PUBLIC: Validate Discount Code
         # -----------------------------
+        if path.startswith("/api/spedizione/"):
+            token = path.split("/api/spedizione/", 1)[1].strip()
+            if not sb.is_configured():
+                send_error_json(self, "Servizio non disponibile.", status=503)
+                return
+            data = read_json_body(self) or {}
+            fields = ("delivery_method", "payment_method", "paid_claim", "phone", "email",
+                      "address", "zip", "city", "province", "locker_name", "notes")
+            payload = {k: data.get(k) for k in fields if k in data}
+            try:
+                summary = sb.rpc("submit_customer_shipping", {"p_token": token, "p_data": payload})
+            except sb.SupabaseError as e:
+                send_error_json(self, e.args[0], status=400 if e.code == "P0001" else 502)
+                return
+            ok, msg = google_sheet_sync.push(summary or {}, payload)
+            if not ok:
+                print("[Foglio Google] non aggiornato:", msg)
+            summary = summary or {}
+            summary["sheet_synced"] = ok
+            send_json(self, summary)
+            return
+
         if path == "/api/discounts/validate" and sb.is_configured():
             data = read_json_body(self)
             try:

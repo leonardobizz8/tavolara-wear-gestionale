@@ -1,0 +1,481 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Tavolara Wear | Spedizione e pagamento</title>
+  <meta name="theme-color" content="#003760">
+  <link rel="icon" href="/assets/favicon-48.png" sizes="48x48">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .sp-items { list-style: none; margin: 0 0 18px; padding: 0; border: 1px solid #dce5eb; border-radius: 14px; background: #fff; overflow: hidden; }
+    .sp-items li { display: flex; justify-content: space-between; gap: 12px; padding: 11px 14px; font-size: 14px; border-top: 1px solid #edf2f5; }
+    .sp-items li:first-child { border-top: 0; }
+    .sp-items .muted { color: var(--color-text-muted); font-size: 12.5px; }
+    .sp-pay { display: grid; gap: 10px; }
+    .sp-error { background: #fdeeee; border: 1px solid #f3c2c2; color: #8a1f1f; }
+    .sp-success { background: #e8f5ed; border: 1px solid #b9dfc6; color: #145c32; }
+    .sp-hidden { display: none !important; }
+    .sp-center { text-align: center; padding: 30px 10px; color: var(--color-text-muted); }
+    #sp-wire .wire-item { flex-direction: column; align-items: stretch; gap: 6px; }
+    #sp-wire .wire-item > div { width: 100%; justify-content: space-between; }
+    #sp-wire .wire-item-value { text-align: left; word-break: normal; overflow-wrap: anywhere; }
+    .delivery-card { cursor: pointer; }
+    .delivery-card.disabled { opacity: .45; cursor: not-allowed; }
+  </style>
+</head>
+<body>
+  <div class="scene-background" aria-hidden="true"></div>
+
+  <div class="container">
+    <header class="app-header">
+      <a href="https://tavolarawear.it/" class="brand-link" title="Tavolara Wear">
+        <span class="brand-signature" aria-label="Tavolara Wear"></span>
+      </a>
+      <span class="header-tag">Spedizione e pagamento</span>
+    </header>
+
+    <main>
+      <div id="sp-loading" class="card-panel sp-center">Carico il tuo ordine…</div>
+
+      <div id="sp-fatal" class="card-panel sp-hidden">
+        <div class="card-title-group">
+          <span class="eyebrow">Ops</span>
+          <h2 class="card-title">Link non valido</h2>
+          <p class="card-subtitle" id="sp-fatal-msg">Controlla di aver aperto il link completo che ti abbiamo mandato, oppure scrivici.</p>
+        </div>
+      </div>
+
+      <!-- ===================== MODULO ===================== -->
+      <section id="sp-form" class="sp-hidden">
+        <div class="card-panel">
+          <div class="card-title-group">
+            <span class="eyebrow">Il tuo ordine</span>
+            <h2 class="card-title">Ciao <span id="sp-name"></span>!</h2>
+            <p class="card-subtitle">Le tue magliette Tavolara Wear sono pronte. Dicci dove mandarle e come preferisci pagare.</p>
+          </div>
+
+          <ul class="sp-items" id="sp-items"></ul>
+
+          <div id="sp-paid-box" class="alert-box sp-success sp-hidden">
+            <strong>Ordine già pagato.</strong> Grazie! Per cambiare l'indirizzo scrivici direttamente.
+          </div>
+          <div id="sp-done-box" class="alert-box alert-info sp-hidden">
+            Hai già compilato questo modulo. Puoi correggere i dati qui sotto e salvarli di nuovo.
+          </div>
+
+          <fieldset id="sp-fields" style="border:0; padding:0; margin:0;">
+            <div class="form-grid">
+              <div class="form-group">
+                <label class="form-label" for="sp-phone">Telefono *</label>
+                <input type="tel" id="sp-phone" class="form-input" placeholder="+39 340 123 4567" autocomplete="tel" required>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="sp-email">Email (facoltativa)</label>
+                <input type="email" id="sp-email" class="form-input" placeholder="nome@email.it" autocomplete="email">
+              </div>
+            </div>
+
+            <div class="form-group" style="margin-top: 6px;">
+              <label class="form-label">Come vuoi ricevere le magliette? *</label>
+              <div class="delivery-options">
+                <div class="delivery-card" data-delivery="home">
+                  <div class="delivery-header">
+                    <div class="delivery-title-box">
+                      <input type="radio" name="sp_delivery" id="sp-del-home" class="delivery-radio" value="home">
+                      <label for="sp-del-home" class="delivery-name">Spedizione a casa</label>
+                    </div>
+                    <span class="delivery-price-badge" id="sp-badge-home">-- €</span>
+                  </div>
+                  <p class="delivery-desc">Corriere al tuo indirizzo.</p>
+                </div>
+                <div class="delivery-card" data-delivery="locker">
+                  <div class="delivery-header">
+                    <div class="delivery-title-box">
+                      <input type="radio" name="sp_delivery" id="sp-del-locker" class="delivery-radio" value="locker">
+                      <label for="sp-del-locker" class="delivery-name">Locker / punto di ritiro</label>
+                    </div>
+                    <span class="delivery-price-badge" id="sp-badge-locker">-- €</span>
+                  </div>
+                  <p class="delivery-desc">InPost, Fermopoint o simili vicino a te.</p>
+                </div>
+                <div class="delivery-card" data-delivery="hand">
+                  <div class="delivery-header">
+                    <div class="delivery-title-box">
+                      <input type="radio" name="sp_delivery" id="sp-del-hand" class="delivery-radio" value="hand">
+                      <label for="sp-del-hand" class="delivery-name">Consegna a mano</label>
+                    </div>
+                    <span class="delivery-price-badge" id="sp-badge-hand">Gratis</span>
+                  </div>
+                  <p class="delivery-desc">Ci mettiamo d'accordo su WhatsApp per luogo e orario.</p>
+                </div>
+              </div>
+            </div>
+
+            <div id="sp-addr" class="delivery-subfields sp-hidden">
+              <div class="form-group sp-locker-only">
+                <label class="form-label" for="sp-locker">Nome del locker o punto di ritiro *</label>
+                <input type="text" id="sp-locker" class="form-input" placeholder="es. InPost Carrefour via Roma">
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="sp-address" id="sp-address-label">Via e numero civico *</label>
+                <input type="text" id="sp-address" class="form-input" placeholder="es. Via Tavolara 12" autocomplete="street-address">
+              </div>
+              <div class="form-grid">
+                <div class="form-group">
+                  <label class="form-label" for="sp-zip">CAP *</label>
+                  <input type="text" id="sp-zip" class="form-input" placeholder="07026" inputmode="numeric" maxlength="5" autocomplete="postal-code">
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="sp-city">Città *</label>
+                  <input type="text" id="sp-city" class="form-input" placeholder="es. Olbia" autocomplete="address-level2">
+                </div>
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="sp-province">Provincia (sigla) <span id="sp-prov-req">*</span></label>
+                <input type="text" id="sp-province" class="form-input" placeholder="SS" maxlength="2" style="text-transform: uppercase;">
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="sp-notes" id="sp-notes-label">Note (facoltative)</label>
+              <input type="text" id="sp-notes" class="form-input" placeholder="es. citofono, orari, dove preferisci incontrarci…">
+            </div>
+
+            <div class="form-group">
+              <label class="form-label">Come vuoi pagare? *</label>
+              <div class="delivery-options">
+                <div class="delivery-card" data-pay="bonifico">
+                  <div class="delivery-header">
+                    <div class="delivery-title-box">
+                      <input type="radio" name="sp_pay" id="sp-pay-bonifico" class="delivery-radio" value="bonifico">
+                      <label for="sp-pay-bonifico" class="delivery-name">Bonifico</label>
+                    </div>
+                  </div>
+                  <p class="delivery-desc">Ti diamo IBAN e causale da copiare.</p>
+                </div>
+                <div class="delivery-card" data-pay="contanti">
+                  <div class="delivery-header">
+                    <div class="delivery-title-box">
+                      <input type="radio" name="sp_pay" id="sp-pay-contanti" class="delivery-radio" value="contanti">
+                      <label for="sp-pay-contanti" class="delivery-name">Contanti</label>
+                    </div>
+                  </div>
+                  <p class="delivery-desc">Solo con la consegna a mano.</p>
+                </div>
+              </div>
+            </div>
+
+            <div class="pricing-breakdown">
+              <div class="pricing-row"><span>Magliette (<span id="sp-qty">0</span>):</span><strong id="sp-subtotal">-- €</strong></div>
+              <div class="pricing-row"><span>Consegna:</span><strong id="sp-shipping">-- €</strong></div>
+              <div class="pricing-row total-row"><span>Totale da pagare:</span><strong class="total-amount" id="sp-total">-- €</strong></div>
+            </div>
+
+            <div id="sp-err" class="alert-box sp-error sp-hidden"></div>
+
+            <button type="button" class="btn-primary" id="sp-submit">Conferma</button>
+          </fieldset>
+        </div>
+      </section>
+
+      <!-- ===================== CONFERMA ===================== -->
+      <section id="sp-thanks" class="sp-hidden">
+        <div class="card-panel">
+          <div style="text-align: center; margin-bottom: 18px;">
+            <div style="width: 58px; height: 58px; border-radius: 50%; background: #e8f5ed; color: #198754; font-size: 28px; display: grid; place-items: center; margin: 0 auto 12px;">✓</div>
+            <span class="eyebrow" style="color: #198754;">Dati ricevuti</span>
+            <h2 class="card-title">Grazie <span id="sp-thanks-name"></span>!</h2>
+            <p class="card-subtitle" id="sp-thanks-msg"></p>
+          </div>
+
+          <div id="sp-wire" class="wire-instruction-card sp-hidden">
+            <h3 style="font-family: var(--font-serif); font-size: 18px; color: var(--color-primary-navy); margin-bottom: 14px; border-bottom: 1px solid #edf2f5; padding-bottom: 8px;">Dati per il bonifico</h3>
+            <div class="wire-item">
+              <span class="wire-item-label">Importo</span>
+              <div style="display:flex; align-items:center; gap:8px;">
+                <span class="wire-item-value" id="sp-w-amount" style="font-size: 20px; font-weight: 700; color: #003760;"></span>
+                <button type="button" class="btn-copy" data-copy="amount">Copia</button>
+              </div>
+            </div>
+            <div class="wire-item">
+              <span class="wire-item-label">Intestatario</span>
+              <div style="display:flex; align-items:center; gap:8px;">
+                <span class="wire-item-value" id="sp-w-holder"></span>
+                <button type="button" class="btn-copy" data-copy="holder">Copia</button>
+              </div>
+            </div>
+            <div class="wire-item">
+              <span class="wire-item-label">IBAN</span>
+              <div style="display:flex; align-items:center; gap:8px;">
+                <span class="wire-item-value" id="sp-w-iban" style="word-break: break-all;"></span>
+                <button type="button" class="btn-copy" data-copy="iban">Copia</button>
+              </div>
+            </div>
+            <div class="wire-item">
+              <span class="wire-item-label">Causale</span>
+              <div style="display:flex; align-items:center; gap:8px;">
+                <span class="wire-item-value" id="sp-w-causale" style="word-break: break-word;"></span>
+                <button type="button" class="btn-copy" data-copy="causale">Copia</button>
+              </div>
+            </div>
+            <p id="sp-w-bank" style="font-size: 12.5px; color: var(--color-text-muted); margin-top: 10px;"></p>
+
+            <div id="sp-claim-box" style="margin-top: 16px;">
+              <button type="button" class="btn-secondary" id="sp-claim" style="width:100%;">Ho fatto il bonifico</button>
+            </div>
+            <div id="sp-claim-ok" class="alert-box sp-success sp-hidden" style="margin: 16px 0 0;">Perfetto, controlliamo l'accredito e ti avvisiamo appena partono le magliette.</div>
+          </div>
+
+          <div id="sp-cash" class="alert-box alert-info sp-hidden">
+            <strong>Pagamento in contanti</strong> alla consegna: <span id="sp-cash-amount"></span>. Ti scriviamo su WhatsApp per metterci d'accordo.
+          </div>
+
+          <button type="button" class="btn-secondary" id="sp-edit" style="width:100%; margin-top: 8px;">Modifica i dati</button>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div id="toast" class="toast-msg"><span id="toast-text"></span></div>
+
+  <script>
+  (function () {
+    "use strict";
+    var token = decodeURIComponent((location.pathname.split("/spedizione/")[1] || "").split("/")[0] || new URLSearchParams(location.search).get("t") || "");
+    var data = null;
+    var lastSubmit = null;
+    var $ = function (id) { return document.getElementById(id); };
+    var show = function (el, on) { (typeof el === "string" ? $(el) : el).classList.toggle("sp-hidden", !on); };
+    var euro = function (n) { return (Number(n) || 0).toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €"; };
+    var esc = function (s) { var d = document.createElement("div"); d.textContent = s == null ? "" : String(s); return d.innerHTML; };
+
+    function toast(msg) {
+      $("toast-text").textContent = msg;
+      $("toast").classList.add("show");
+      setTimeout(function () { $("toast").classList.remove("show"); }, 2200);
+    }
+
+    function cfgNum(k) { return Number((data && data.config && data.config[k]) || 0); }
+    function subtotal() {
+      return (data.orders || []).reduce(function (s, o) { return s + (Number(o.total_amount) || 0) - (Number(o.shipping_cost) || 0); }, 0);
+    }
+    function qty() {
+      return (data.orders || []).reduce(function (s, o) {
+        return s + (o.items || []).reduce(function (a, i) { return a + (Number(i.quantity) || 0); }, 0);
+      }, 0);
+    }
+    function selected(name) { var el = document.querySelector('input[name="' + name + '"]:checked'); return el ? el.value : ""; }
+
+    function shippingFor(method) { return method ? cfgNum("shipping_" + method) : 0; }
+
+    function refresh() {
+      var method = selected("sp_delivery");
+      var pay = selected("sp_pay");
+      document.querySelectorAll(".delivery-card[data-delivery]").forEach(function (c) { c.classList.toggle("active", c.dataset.delivery === method); });
+      var cashCard = document.querySelector('.delivery-card[data-pay="contanti"]');
+      cashCard.classList.toggle("disabled", method && method !== "hand");
+      $("sp-pay-contanti").disabled = !!method && method !== "hand";
+      if (pay === "contanti" && method && method !== "hand") { $("sp-pay-bonifico").checked = true; pay = "bonifico"; }
+      document.querySelectorAll(".delivery-card[data-pay]").forEach(function (c) { c.classList.toggle("active", c.dataset.pay === pay); });
+
+      var needAddr = method === "home" || method === "locker";
+      show("sp-addr", needAddr);
+      document.querySelectorAll(".sp-locker-only").forEach(function (el) { show(el, method === "locker"); });
+      $("sp-address-label").textContent = method === "locker" ? "Indirizzo del punto di ritiro *" : "Via e numero civico *";
+      $("sp-prov-req").textContent = method === "home" ? "*" : "";
+      $("sp-notes-label").textContent = method === "hand" ? "Dove e quando ti va bene incontrarci? (facoltativo)" : "Note per il corriere (facoltative)";
+
+      var ship = shippingFor(method);
+      $("sp-qty").textContent = qty();
+      $("sp-subtotal").textContent = euro(subtotal());
+      $("sp-shipping").textContent = method ? (ship > 0 ? euro(ship) : "Gratis") : "--";
+      $("sp-total").textContent = euro(subtotal() + ship);
+    }
+
+    function renderItems() {
+      var rows = [];
+      (data.orders || []).forEach(function (o) {
+        (o.items || []).forEach(function (i) {
+          rows.push('<li><span>' + esc(i.quantity) + '× T-shirt ' + esc(i.color || "") + ' · taglia <strong>' + esc(i.size || "") + '</strong>' +
+            (o.payment_status === "pagato" ? ' <span class="muted">(pagata)</span>' : "") + '</span><span>' + euro(i.total_price) + '</span></li>');
+        });
+      });
+      $("sp-items").innerHTML = rows.join("") || '<li><span class="muted">Nessun articolo</span></li>';
+    }
+
+    function fill() {
+      var c = data.customer || {}, d = data.delivery || {};
+      $("sp-name").textContent = c.first_name || "";
+      $("sp-phone").value = c.phone || "";
+      $("sp-email").value = c.email || "";
+      $("sp-badge-home").textContent = shippingFor("home") > 0 ? "+" + euro(shippingFor("home")) : "Gratis";
+      $("sp-badge-locker").textContent = shippingFor("locker") > 0 ? "+" + euro(shippingFor("locker")) : "Gratis";
+      $("sp-badge-hand").textContent = shippingFor("hand") > 0 ? "+" + euro(shippingFor("hand")) : "Gratis";
+      if (data.confirmed_at) {
+        var r = document.querySelector('input[name="sp_delivery"][value="' + d.method + '"]');
+        if (r) r.checked = true;
+        var p = document.querySelector('input[name="sp_pay"][value="' + data.payment_method + '"]');
+        if (p) p.checked = true;
+        $("sp-locker").value = d.locker_name || "";
+        $("sp-address").value = d.address || "";
+        $("sp-zip").value = d.zip || "";
+        $("sp-city").value = d.city || "";
+        $("sp-province").value = d.province || "";
+        $("sp-notes").value = d.notes || "";
+      }
+      renderItems();
+      show("sp-done-box", !!data.confirmed_at && !data.all_paid);
+      show("sp-paid-box", !!data.all_paid);
+      $("sp-fields").disabled = !!data.all_paid;
+      show("sp-submit", !data.all_paid);
+      refresh();
+    }
+
+    function totalDue() {
+      return (data.orders || []).reduce(function (s, o) { return o.payment_status === "pagato" ? s : s + (Number(o.total_amount) || 0); }, 0);
+    }
+
+    function showThanks() {
+      var c = data.customer || {}, cfg = data.config || {};
+      $("sp-thanks-name").textContent = c.first_name || "";
+      var cash = data.payment_method === "contanti";
+      var method = (data.delivery || {}).method;
+      $("sp-thanks-msg").textContent = method === "hand"
+        ? "Ti scriviamo su WhatsApp per metterci d'accordo sulla consegna."
+        : "Spediamo le magliette appena riceviamo il pagamento.";
+      show("sp-wire", !cash);
+      show("sp-cash", cash);
+      $("sp-cash-amount").textContent = euro(totalDue());
+      $("sp-w-amount").textContent = euro(totalDue());
+      $("sp-w-holder").textContent = cfg.bank_holder || "";
+      $("sp-w-iban").textContent = (cfg.bank_iban || "").replace(/(.{4})/g, "$1 ").trim();
+      $("sp-w-causale").textContent = data.causale || "";
+      $("sp-w-bank").textContent = [cfg.bank_name, cfg.bank_notes].filter(Boolean).join(" · ");
+      var claimed = data.payment_status === "in_attesa";
+      show("sp-claim-box", !claimed);
+      show("sp-claim-ok", claimed);
+      show("sp-form", false);
+      show("sp-thanks", true);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    function collect() {
+      return {
+        delivery_method: selected("sp_delivery"),
+        payment_method: selected("sp_pay"),
+        phone: $("sp-phone").value.trim(),
+        email: $("sp-email").value.trim(),
+        locker_name: $("sp-locker").value.trim(),
+        address: $("sp-address").value.trim(),
+        zip: $("sp-zip").value.trim(),
+        city: $("sp-city").value.trim(),
+        province: $("sp-province").value.trim().toUpperCase(),
+        notes: $("sp-notes").value.trim()
+      };
+    }
+
+    function validate(b) {
+      if ((b.phone.match(/\d/g) || []).length < 6) return "Inserisci il tuo numero di telefono.";
+      if (!b.delivery_method) return "Scegli come ricevere le magliette.";
+      if (b.delivery_method !== "hand") {
+        if (b.delivery_method === "locker" && !b.locker_name) return "Scrivi il nome del locker o punto di ritiro.";
+        if (!b.address || !b.city) return "Inserisci indirizzo e città.";
+        if (!/^\d{5}$/.test(b.zip)) return "Il CAP deve avere 5 cifre.";
+        if (b.delivery_method === "home" && !/^[A-Z]{2}$/.test(b.province)) return "Inserisci la sigla della provincia (es. SS).";
+      }
+      if (!b.payment_method) return "Scegli come pagare.";
+      return "";
+    }
+
+    function send(body) {
+      return fetch("/api/spedizione/" + encodeURIComponent(token), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body)
+      }).then(function (r) {
+        return r.json().catch(function () { return {}; }).then(function (j) {
+          if (!r.ok) throw new Error(j.message || j.error || "Errore, riprova tra poco.");
+          return j;
+        });
+      });
+    }
+
+    $("sp-submit").addEventListener("click", function () {
+      var b = collect();
+      var err = validate(b);
+      $("sp-err").textContent = err;
+      show("sp-err", !!err);
+      if (err) return;
+      var btn = $("sp-submit");
+      btn.disabled = true; btn.textContent = "Invio…";
+      send(b).then(function (res) {
+        data = res; lastSubmit = b;
+        showThanks();
+      }).catch(function (e) {
+        $("sp-err").textContent = e.message;
+        show("sp-err", true);
+      }).then(function () { btn.disabled = false; btn.textContent = "Conferma"; });
+    });
+
+    $("sp-claim").addEventListener("click", function () {
+      var btn = $("sp-claim");
+      var b = Object.assign({}, lastSubmit || collect(), { paid_claim: true });
+      btn.disabled = true;
+      send(b).then(function (res) { data = res; showThanks(); })
+        .catch(function (e) { toast(e.message); })
+        .then(function () { btn.disabled = false; });
+    });
+
+    $("sp-edit").addEventListener("click", function () {
+      fill();
+      show("sp-thanks", false);
+      show("sp-form", true);
+    });
+
+    document.querySelectorAll(".delivery-card").forEach(function (card) {
+      card.addEventListener("click", function () {
+        var r = card.querySelector("input[type=radio]");
+        if (r && !r.disabled) { r.checked = true; refresh(); }
+      });
+    });
+    document.querySelectorAll('input[name="sp_delivery"], input[name="sp_pay"]').forEach(function (r) { r.addEventListener("change", refresh); });
+
+    document.querySelectorAll(".btn-copy[data-copy]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var map = {
+          amount: totalDue().toFixed(2).replace(".", ","),
+          holder: (data.config || {}).bank_holder || "",
+          iban: ((data.config || {}).bank_iban || "").replace(/\s/g, ""),
+          causale: data.causale || ""
+        };
+        var txt = map[b.dataset.copy] || "";
+        (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(function () {
+          b.classList.add("copied"); b.textContent = "Copiato";
+          setTimeout(function () { b.classList.remove("copied"); b.textContent = "Copia"; }, 1500);
+        }).catch(function () { toast(txt); });
+      });
+    });
+
+    if (!token || token.length < 16) {
+      show("sp-loading", false); show("sp-fatal", true);
+      return;
+    }
+    fetch("/api/spedizione/" + encodeURIComponent(token)).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) throw new Error(j.message || ""); return j; });
+    }).then(function (res) {
+      data = res;
+      show("sp-loading", false);
+      fill();
+      if (data.confirmed_at && !data.all_paid) { showThanks(); } else { show("sp-form", true); }
+    }).catch(function (e) {
+      show("sp-loading", false);
+      if (e.message) $("sp-fatal-msg").textContent = e.message;
+      show("sp-fatal", true);
+    });
+  })();
+  </script>
+</body>
+</html>

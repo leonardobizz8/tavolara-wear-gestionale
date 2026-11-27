@@ -2765,7 +2765,7 @@ function renderOrdersTable(orders) {
         <div style="font-size: 11.5px; color: var(--text-muted);">${escapeHtml(o.customer_email || "")}</div>
       </td>
       <td><span style="font-size: 12.5px;">${escapeHtml(itemsSummary)}</span></td>
-      <td><span style="font-size: 12.5px; text-transform: capitalize;">${escapeHtml(o.delivery_method)}</span></td>
+      <td>${renderOrderDelivery(o)}</td>
       <td style="text-align: right;" class="fw-bold">${formatEuro(o.total_amount)}</td>
       <td>
         <select class="apple-input order-status-select" data-id="${o.id}" style="padding: 4px 8px; font-size: 12px; width: auto;">
@@ -2780,7 +2780,11 @@ function renderOrdersTable(orders) {
           ].map(st => `<option value="${st}" ${o.status === st ? "selected" : ""}>${st}</option>`).join("")}
         </select>
       </td>
-      <td style="text-align: center;">
+      <td style="text-align: center; white-space: nowrap;">
+        ${o.order_token && o.payment_status !== "pagato" ? `
+        <button type="button" class="apple-btn apple-btn-primary apple-btn-sm btn-send-shipping-link" data-id="${o.id}" title="Manda al cliente il link per indirizzo e pagamento">
+          📨 Invia link
+        </button>` : ""}
         <button type="button" class="apple-btn apple-btn-secondary apple-btn-sm btn-quick-sync-order" data-id="${o.id}" title="Sincronizza nell'Attivo">
           ⚡ Sincronizza
         </button>
@@ -2838,6 +2842,77 @@ function renderOrdersTable(orders) {
       }
     });
   });
+
+  // Link "spedizione e pagamento" per il cliente
+  tbody.querySelectorAll(".btn-send-shipping-link").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const o = orders.find(x => String(x.id) === btn.dataset.id);
+      if (o) openShippingLinkDialog(o);
+    });
+  });
+}
+
+const DELIVERY_LABELS = { home: "Casa", locker: "Locker", hand: "A mano" };
+
+function renderOrderDelivery(o) {
+  const label = DELIVERY_LABELS[o.delivery_method] || o.delivery_method || "";
+  if (!o.customer_confirmed_at) {
+    return `<span style="font-size: 12.5px; color: var(--text-muted);">${escapeHtml(label)} · in attesa del cliente</span>`;
+  }
+  const addr = [o.locker_name, o.delivery_address, [o.delivery_zip, o.delivery_city].filter(Boolean).join(" "), o.delivery_province]
+    .filter(Boolean).join(", ");
+  const pay = o.payment_method === "contanti" ? "Contanti" : "Bonifico";
+  const claimed = o.payment_status === "in_attesa" ? " · <strong>dice di aver pagato</strong>" : "";
+  return `
+    <div style="font-size: 12.5px; font-weight: 600;">✓ ${escapeHtml(label)} · ${pay}${claimed}</div>
+    ${addr ? `<div style="font-size: 11.5px; color: var(--text-muted);">${escapeHtml(addr)}</div>` : ""}
+    ${o.customer_phone ? `<div style="font-size: 11.5px; color: var(--text-muted);">${escapeHtml(o.customer_phone)}</div>` : ""}`;
+}
+
+function shippingLinkFor(o) {
+  return `${window.location.origin}/spedizione/${encodeURIComponent(o.order_token)}`;
+}
+
+function openShippingLinkDialog(o) {
+  const link = shippingLinkFor(o);
+  const name = (o.customer_first_name || "").trim();
+  const msg = `Ciao${name ? " " + name : ""}! Le tue magliette Tavolara Wear sono pronte 🌊\n` +
+    `Da questo link puoi dirci dove spedirle e vedere come pagare:\n${link}`;
+  const phone = (o.customer_phone || "").replace(/[^\d]/g, "");
+  const waPhone = phone ? (phone.length === 10 && phone.startsWith("3") ? "39" + phone : phone) : "";
+  const waUrl = `https://wa.me/${waPhone}?text=${encodeURIComponent(msg)}`;
+
+  let dlg = document.getElementById("shipping-link-dialog");
+  if (!dlg) {
+    dlg = document.createElement("dialog");
+    dlg.id = "shipping-link-dialog";
+    dlg.style.cssText = "max-width: 460px; width: calc(100% - 32px); border: 0; border-radius: 18px; padding: 22px; box-shadow: 0 20px 60px rgba(0,0,0,.25);";
+    document.body.appendChild(dlg);
+  }
+  dlg.innerHTML = `
+    <h3 style="margin: 0 0 6px; font-size: 18px;">Link per ${escapeHtml(name || "il cliente")}</h3>
+    <p style="margin: 0 0 14px; font-size: 13px; color: var(--text-muted);">
+      Il cliente vede tutte le sue magliette, sceglie la consegna e trova i dati per pagare. Quando risponde, qui e nel foglio Google compaiono indirizzo e pagamento.
+    </p>
+    <textarea readonly class="apple-input" style="width: 100%; min-height: 110px; font-size: 13px; resize: vertical;">${escapeHtml(msg)}</textarea>
+    <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px;">
+      <a class="apple-btn apple-btn-primary" href="${escapeHtml(waUrl)}" target="_blank" rel="noopener" style="flex: 1; text-align: center; text-decoration: none;">Apri WhatsApp</a>
+      <button type="button" class="apple-btn apple-btn-secondary" data-act="copy-msg" style="flex: 1;">Copia messaggio</button>
+      <button type="button" class="apple-btn apple-btn-secondary" data-act="copy-link" style="flex: 1;">Copia solo link</button>
+    </div>
+    <button type="button" class="apple-btn apple-btn-secondary" data-act="close" style="width: 100%; margin-top: 10px;">Chiudi</button>`;
+  const copy = async (txt, label) => {
+    try {
+      await navigator.clipboard.writeText(txt);
+      showToast(label + " copiato");
+    } catch (_) {
+      showToast("Copia non riuscita: seleziona il testo a mano", "error");
+    }
+  };
+  dlg.querySelector('[data-act="copy-msg"]').onclick = () => copy(msg, "Messaggio");
+  dlg.querySelector('[data-act="copy-link"]').onclick = () => copy(link, "Link");
+  dlg.querySelector('[data-act="close"]').onclick = () => dlg.close();
+  dlg.showModal();
 }
 
 // ---------------------------------------------------------------------------
