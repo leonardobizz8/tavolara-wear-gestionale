@@ -333,6 +333,7 @@ input[type="checkbox"] { accent-color: var(--accent); width: 16px; height: 16px;
 
 .kpi-hero-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
 .kpi-secondary-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.kpi-hero-grid.kpi-grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .kpi-card { padding: 20px 22px; display: flex; flex-direction: column; gap: 8px; }
 .kpi-card-header { display: flex; justify-content: space-between; align-items: center; }
 .kpi-label { font-size: 13px; color: var(--text-2); font-weight: 500; }
@@ -371,7 +372,12 @@ input[type="checkbox"] { accent-color: var(--accent); width: 16px; height: 16px;
 .table-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .table-search-box { position: relative; min-width: 220px; flex: 1; max-width: 360px; }
 .table-search-box svg { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); width: 15px; height: 15px; color: var(--text-3); }
-.table-search-box input { padding-left: 34px; }
+.table-search-box input {
+  width: 100%; min-height: 38px; padding: 8px 12px 8px 34px; border-radius: var(--r-sm);
+  background: var(--surface-2); border: 1px solid var(--line); color: var(--text); font: 14px/1.3 var(--font); outline: none;
+}
+.table-search-box input::placeholder { color: var(--text-3); }
+.table-search-box input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(125, 180, 255, 0.25); }
 .apple-table-wrapper, .data-table-container { overflow-x: auto; }
 .apple-table, .data-table, .cross-matrix-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 .apple-table th, .data-table th, .cross-matrix-table th {
@@ -679,6 +685,103 @@ input[type="checkbox"] { accent-color: var(--accent); width: 16px; height: 16px;
   .modal-overlay { align-items: flex-end; padding: 0; }
   .modal-sheet { max-width: 100% !important; border-radius: 20px 20px 0 0; max-height: 92vh; }
   .ov-notify { left: 12px; right: 12px; width: auto; }
+}
+
+/* Telefono: niente più larghezza dello schermo, tabelle come schede */
+@media (max-width: 860px) {
+  /* Nulla deve allargare la pagina (altrimenti iPhone rimpicciolisce tutto) */
+  html, body { overflow-x: clip; max-width: 100%; }
+  .app-layout, .main-wrapper, .dashboard-content, .view-section { max-width: 100vw; min-width: 0; }
+  .view-section.active > * { min-width: 0; max-width: 100%; }
+  .glass-card, .table-card, .kpi-card { padding: 16px; }
+
+  /* iOS ingrandisce la pagina se un campo ha testo sotto i 16px */
+  input, select, textarea, .apple-input { font-size: 16px !important; }
+
+  /* Barre di filtri: scorrono di lato invece di sforare */
+  .segmented-control {
+    display: flex; max-width: 100%; min-width: 0; overflow-x: auto; flex-wrap: nowrap;
+    scrollbar-width: none; -webkit-overflow-scrolling: touch; scroll-snap-type: x proximity;
+  }
+  .segmented-control::-webkit-scrollbar { display: none; }
+  .segment-item { flex: 0 0 auto; padding: 8px 12px; scroll-snap-align: start; }
+
+  /* Testata: titolo + filtro periodo; le azioni rapide sono nel tasto + */
+  .top-header { gap: 10px; background: rgba(16, 24, 38, 0.72); }
+  .header-right { gap: 8px; scrollbar-width: none; }
+  .header-right::-webkit-scrollbar { display: none; }
+  #btn-quick-add-income, #btn-quick-add-expense { display: none; }
+  #time-filter-control { flex: 1 0 auto; }
+  .custom-date-box.visible { flex-wrap: wrap; }
+
+  /* Barra strumenti delle tabelle */
+  .table-toolbar { flex-direction: column; align-items: stretch; gap: 10px; }
+  .table-search-box { min-width: 0; max-width: none; width: 100%; }
+  .table-toolbar .segmented-control { width: 100%; }
+  .table-toolbar .table-actions { flex-wrap: wrap; justify-content: flex-start; gap: 8px; }
+  .table-toolbar .table-actions .apple-btn { flex: 1 1 auto; min-height: 38px; }
+  #soci-orders-search { min-width: 0 !important; width: 100%; }
+  .soci-actions { min-width: 0; max-width: 100%; }
+  .insights-top-filters, .insights-filter-group { min-width: 0; max-width: 100%; flex-wrap: wrap; }
+  .insights-filter-group .segmented-control { width: 100%; }
+  .cross-matrix-table th, .cross-matrix-table td { padding: 8px 5px; font-size: 12.5px; white-space: normal; }
+
+  /* KPI: due per riga, numeri più compatti */
+  .kpi-hero-grid, .kpi-hero-grid.kpi-grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .kpi-hero-grid.kpi-grid-3 > :first-child { grid-column: 1 / -1; }
+  .kpi-card { gap: 6px; }
+  .kpi-value { font-size: 22px; letter-spacing: -0.5px; overflow-wrap: anywhere; }
+  .kpi-label { font-size: 12px; }
+  .kpi-footer { flex-wrap: wrap; font-size: 11.5px; justify-content: flex-start; }
+  .kpi-card-header { flex-wrap: wrap; gap: 6px; }
+  .partner-hero-amount { font-size: 28px; }
+
+  /* Tabelle Ordini e Incassi diventano schede */
+  .mobile-card-table, .mobile-card-table tbody { display: block; width: 100%; }
+  .mobile-card-table thead { display: none; }
+  .mobile-card-table tr {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; align-items: center;
+    padding: 13px 14px; margin-bottom: 10px; border-radius: var(--r-md);
+    background: var(--surface-2); border: 1px solid var(--line);
+  }
+  .mobile-card-table td { display: block; padding: 0; border: 0 !important; min-width: 0; background: none !important; }
+  .mobile-card-table tbody tr:hover td { background: none; }
+  .mobile-card-table tr:has(> td[colspan]) { display: block; }
+  .mobile-card-table td[colspan] { padding: 10px 0; }
+  .mobile-card-table select { width: 100% !important; min-height: 38px; padding-left: 10px !important; padding-right: 26px !important; }
+
+  /* Ordini: n° e totale, cliente, articoli, data e consegna, stato e azione */
+  .orders-cards tr {
+    grid-template-areas: "num total" "cust cust" "items items" "date deliv" "status action";
+  }
+  .orders-cards td:nth-child(1) { grid-area: num; font-size: 15px; }
+  .orders-cards td:nth-child(2) { grid-area: date; font-size: 12.5px; color: var(--text-2); }
+  .orders-cards td:nth-child(3) { grid-area: cust; }
+  .orders-cards td:nth-child(3) div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .orders-cards td:nth-child(4) { grid-area: items; color: var(--text-2); }
+  .orders-cards td:nth-child(5) { grid-area: deliv; text-align: right; color: var(--text-2); }
+  .orders-cards td:nth-child(6) { grid-area: total; font-size: 17px; text-align: right !important; }
+  .orders-cards td:nth-child(7) { grid-area: status; padding-top: 4px; }
+  .orders-cards td:nth-child(8) { grid-area: action; padding-top: 4px; text-align: right !important; }
+  .orders-cards td:nth-child(8) .apple-btn { min-height: 38px; }
+
+  /* Incassi: descrizione e importo, rif. e data, metodo e note, stato e azioni */
+  .incomes-cards tr {
+    grid-template-areas: "desc amount" "ref date" "method notes" "status actions";
+  }
+  .incomes-cards td:nth-child(1) { grid-area: date; text-align: right; font-size: 12.5px; color: var(--text-2); }
+  .incomes-cards td:nth-child(2) { grid-area: desc; font-size: 14.5px; }
+  .incomes-cards td:nth-child(3) { grid-area: ref; }
+  .incomes-cards td:nth-child(4) { grid-area: method; color: var(--text-2); }
+  .incomes-cards td:nth-child(5) { grid-area: status; padding-top: 4px; }
+  .incomes-cards td:nth-child(6) { grid-area: amount; font-size: 17px; color: var(--good); }
+  .incomes-cards td:nth-child(7) { grid-area: notes; max-width: 50vw !important; text-align: right; }
+  .incomes-cards td:nth-child(8) { grid-area: actions; padding-top: 4px; white-space: nowrap; }
+  .incomes-cards td:nth-child(8) .table-btn-icon { width: 38px; height: 38px; background: var(--surface); }
+
+  /* Toast sopra la barra in basso */
+  .toast-container { left: 12px; right: 12px; bottom: calc(84px + env(safe-area-inset-bottom)); }
+  .apple-toast { max-width: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

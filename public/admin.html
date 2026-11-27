@@ -20,7 +20,7 @@
   
   <!-- Claude Editorial Typography Fonts (Newsreader Serif + Plus Jakarta Sans) -->
   
-  <link rel="stylesheet" href="/css/admin.css?v=22.0">
+  <link rel="stylesheet" href="/css/admin.css?v=23.0">
   
   <!-- Local self-contained Chart.js -->
   <script src="/js/chart.umd.min.js"></script>
@@ -226,7 +226,7 @@
                 </p>
               </div>
 
-              <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+              <div class="soci-actions" style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
                 <div class="segmented-control" id="soci-ratio-selector" style="margin: 0;">
                   <button type="button" class="segment-item active" data-ratio="50">50% / 50%</button>
                   <button type="button" class="segment-item" data-ratio="60">60% Pala / 40% Leo</button>
@@ -247,7 +247,7 @@
           </div>
 
           <!-- 3 Hero KPI Cards (Totale Azienda, Utile Pala, Utile Leo) -->
-          <div class="kpi-hero-grid" style="grid-template-columns: repeat(3, 1fr);">
+          <div class="kpi-hero-grid kpi-grid-3">
             <!-- Utile Complessivo -->
             <div class="glass-card kpi-card">
               <div class="kpi-card-header">
@@ -607,7 +607,7 @@
 
             <div class="glass-card kpi-card">
               <span class="kpi-label">Confermate</span>
-              <div class="kpi-value" id="inc-sum-confirmed" style="color: var(--brand-ice);">€ 0,00</div>
+              <div class="kpi-value" id="inc-sum-confirmed" style="color: var(--accent);">€ 0,00</div>
               <span class="kpi-footer">Ordini approvati dai soci</span>
             </div>
           </div>
@@ -655,7 +655,7 @@
 
             <!-- Table -->
             <div class="apple-table-wrapper">
-              <table class="apple-table">
+              <table class="apple-table mobile-card-table incomes-cards">
                 <thead>
                   <tr>
                     <th title="Ordinamento per data decrescente (i nuovi ordini arrivano sopra)">Data <span style="font-size: 11px; color: var(--terracotta); font-weight: 700;">↓</span></th>
@@ -1080,7 +1080,7 @@
             </div>
 
             <div class="apple-table-wrapper">
-              <table class="apple-table">
+              <table class="apple-table mobile-card-table orders-cards">
                 <thead>
                   <tr>
                     <th>Ordine #</th>
