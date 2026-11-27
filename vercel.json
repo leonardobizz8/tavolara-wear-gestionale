@@ -7,6 +7,19 @@
       "includeFiles": "data/**"
     }
   },
+  "redirects": [
+    {
+      "source": "/((?!spedizione|api/|assets/|css/|js/|favicon|modulo|ordina|ordine).*)",
+      "has": [
+        {
+          "type": "host",
+          "value": "ordini.tavolarawear.it"
+        }
+      ],
+      "destination": "https://tavolarawear.it/",
+      "permanent": false
+    }
+  ],
   "rewrites": [
     {
       "source": "/api/(.*)",
