@@ -2869,8 +2869,14 @@ function renderOrderDelivery(o) {
     ${o.customer_phone ? `<div style="font-size: 11.5px; color: var(--text-muted);">${escapeHtml(o.customer_phone)}</div>` : ""}`;
 }
 
+// Indirizzo pubblico del modulo spedizione (sottodominio del sito).
+// In locale si usa il server di sviluppo, così i link si possono provare.
+const PUBLIC_FORM_BASE = "https://ordini.tavolarawear.it";
+
 function shippingLinkFor(o) {
-  return `${window.location.origin}/spedizione/${encodeURIComponent(o.order_token)}`;
+  const local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(window.location.hostname);
+  const base = local ? window.location.origin : PUBLIC_FORM_BASE;
+  return `${base}/spedizione/${encodeURIComponent(o.order_token)}`;
 }
 
 function openShippingLinkDialog(o) {
