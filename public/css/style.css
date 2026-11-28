@@ -991,3 +991,10 @@ footer.app-footer a {
 .toast-msg.show {
   transform: translateX(-50%) translateY(0);
 }
+
+/* Telefono: testo dei campi a 16px, così iPhone non fa lo zoom quando li tocchi,
+   e niente scorrimento laterale causato dallo sfondo. */
+html, body { overflow-x: hidden; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+@media (max-width: 600px) {
+  .form-input, .form-select, .form-textarea { font-size: 16px; }
+}

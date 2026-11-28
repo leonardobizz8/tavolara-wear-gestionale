@@ -43,9 +43,40 @@
     .sp-addr-title { margin: 0 0 10px; font-weight: 600; font-size: 14px; color: var(--color-primary-navy); }
     .sp-row-street { display: grid; grid-template-columns: 1fr 110px; gap: 10px; }
     .sp-row-city { display: grid; grid-template-columns: 110px 1fr 100px; gap: 10px; }
-    @media (max-width: 520px) { .sp-row-city { grid-template-columns: 1fr 1fr; } .sp-row-city .form-group:nth-child(2) { grid-column: 1 / -1; grid-row: 1; } }
+    @media (max-width: 600px) { .sp-row-city .form-group:nth-child(2) { grid-column: 1 / -1; grid-row: 1; } }
     .form-input:disabled { background: #f1f4f6; color: #55636d; }
-    @media (max-width: 380px) { .sp-sizes { grid-template-columns: repeat(2, 1fr); } }
+    /* ---------- Telefono ---------- */
+    html, body { overflow-x: hidden; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+    @media (max-width: 600px) {
+      .container { padding: 12px 10px 36px; }
+      header.app-header { margin-bottom: 14px; gap: 10px; }
+      .header-tag { font-size: 10px; letter-spacing: .08em; padding: 6px 10px; white-space: nowrap; }
+      .card-panel { padding: 20px 14px; border-radius: 18px; }
+      .card-title { font-size: 24px; line-height: 1.2; }
+      .card-subtitle { font-size: 14px; }
+      /* 16px: evita lo zoom automatico di iPhone quando tocchi un campo */
+      .form-input, select.form-input, input, select, textarea { font-size: 16px !important; }
+      .form-group { margin-bottom: 12px; }
+      .sp-sec { margin: 22px 0 10px; font-size: 17px; }
+      .sp-pick-color { padding: 10px 8px; }
+      .sp-sizes { gap: 6px; }
+      .sp-size { padding: 6px 2px; }
+      .sp-step { gap: 2px; }
+      .sp-step button { width: 30px; height: 30px; font-size: 18px; touch-action: manipulation; }
+      .sp-items li { font-size: 13.5px; padding: 10px 12px; }
+      .sp-addr-box { padding: 12px 10px 2px; }
+      .sp-row-street { grid-template-columns: 1fr 88px; gap: 8px; }
+      .sp-row-city { grid-template-columns: 1fr 1fr; gap: 8px; }
+      .delivery-card { padding: 12px; }
+      .delivery-header { gap: 8px; }
+      .delivery-name { font-size: 15px; }
+      .delivery-price-badge { white-space: nowrap; }
+      .pricing-breakdown { padding: 14px 12px; }
+      #sp-disc-apply { padding: 0 14px !important; }
+      .wire-instruction-card { padding: 16px 12px; }
+      .btn-copy { flex: none; }
+    }
+    @media (max-width: 345px) { .sp-sizes { grid-template-columns: repeat(2, 1fr); } }
   </style>
 </head>
 <body>
@@ -56,7 +87,7 @@
       <a href="https://tavolarawear.it/" class="brand-link" title="Tavolara Wear">
         <span class="brand-signature" aria-label="Tavolara Wear"></span>
       </a>
-      <span class="header-tag">Spedizione e pagamento</span>
+      <span class="header-tag" id="sp-tag">Spedizione e pagamento</span>
     </header>
 
     <main>
@@ -569,6 +600,7 @@
 
     function setupNew() {
       $("sp-eyebrow").textContent = "Ordina";
+      $("sp-tag").textContent = "Ordina online";
       $("sp-title").textContent = "Le tue magliette Tavolara Wear";
       $("sp-subtitle").textContent = "Scegli colore, taglia e quante ne vuoi. Poi dicci dove mandarle e come preferisci pagare.";
       $("sp-unit").textContent = euro(cfgNum("shirt_price"));
