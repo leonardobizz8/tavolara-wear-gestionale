@@ -76,3 +76,9 @@ values ('ANDRE', 'per_item', 5, true, 0, null),
        ('ZORRO', 'per_item', 5, true, 0, null)
 on conflict (code) do update set discount_type = excluded.discount_type,
   discount_value = excluded.discount_value, is_active = true, updated_at = now();
+
+-- 5) Decisione finale: il codice amici è TAVOLARA5 (5 € in meno a maglietta); gli altri restano disattivati.
+update public.discount_codes set discount_type = 'per_item', discount_value = 5, is_active = true, updated_at = now()
+where code = 'TAVOLARA5';
+update public.discount_codes set is_active = false, updated_at = now()
+where code in ('ANDRE', 'BIZ', 'BOLOGNA', 'IMOLA', 'ZORRO');
