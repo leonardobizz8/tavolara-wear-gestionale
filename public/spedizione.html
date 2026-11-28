@@ -333,9 +333,19 @@
 
             <h3 class="sp-sec"><span>5</span> Riepilogo</h3>
 
+            <div id="sp-disc-box" class="form-group sp-hidden">
+              <label class="form-label" for="sp-disc">Codice sconto <span style="font-weight:400;">(facoltativo)</span></label>
+              <div style="display:flex; gap:8px;">
+                <input type="text" id="sp-disc" class="form-input" placeholder="Hai un codice?" style="text-transform: uppercase;" autocomplete="off">
+                <button type="button" class="btn-secondary" id="sp-disc-apply" style="flex:none; width:auto; padding: 0 18px;">Applica</button>
+              </div>
+              <p id="sp-disc-msg" style="margin:6px 0 0; font-size:13px;"></p>
+            </div>
+
             <div class="pricing-breakdown">
               <div class="pricing-row"><span>Magliette (<span id="sp-qty">0</span>):</span><strong id="sp-subtotal">-- €</strong></div>
               <div class="pricing-row"><span>Consegna:</span><strong id="sp-shipping">-- €</strong></div>
+              <div class="pricing-row sp-hidden" id="sp-disc-row" style="color:#198754;"><span>Sconto <span id="sp-disc-code"></span>:</span><strong id="sp-disc-amount"></strong></div>
               <div class="pricing-row total-row"><span>Totale da pagare:</span><strong class="total-amount" id="sp-total">-- €</strong></div>
             </div>
 
@@ -443,6 +453,44 @@
 
     function shippingFor(method) { return method ? cfgNum("shipping_" + method) : 0; }
 
+    // Codice sconto (solo modulo universale). Il totale vero lo ricalcola sempre il database.
+    var disc = null;
+    function discountAmount() {
+      if (!isNew || !disc) return 0;
+      var sub = subtotal(), v = Number(disc.discount_value) || 0, a;
+      if (disc.discount_type === "per_item") a = v * qty();
+      else if (disc.discount_type === "percentage") a = Math.round(sub * v) / 100;
+      else a = v;
+      return Math.min(sub, a);
+    }
+    function applyDiscount() {
+      var code = $("sp-disc").value.trim().toUpperCase();
+      var msg = $("sp-disc-msg");
+      if (!code) { disc = null; msg.textContent = ""; refresh(); return; }
+      $("sp-disc-apply").disabled = true;
+      fetch("/api/discounts/validate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: code }) })
+        .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, j: j }; }); })
+        .then(function (x) {
+          if (x.ok && x.j.valid) {
+            disc = x.j;
+            msg.style.color = "#198754";
+            msg.textContent = disc.discount_type === "per_item"
+              ? "✓ Codice " + disc.code + ": " + euro(disc.discount_value) + " in meno su ogni maglietta"
+              : "✓ Codice " + disc.code + " applicato";
+          } else {
+            disc = null;
+            msg.style.color = "#8a1f1f";
+            msg.textContent = (x.j && x.j.message) || "Codice non valido.";
+          }
+          refresh();
+        })
+        .catch(function () { msg.style.color = "#8a1f1f"; msg.textContent = "Non riesco a verificare il codice, riprova."; })
+        .then(function () { $("sp-disc-apply").disabled = false; });
+    }
+    $("sp-disc-apply").addEventListener("click", applyDiscount);
+    $("sp-disc").addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); applyDiscount(); } });
+    $("sp-disc").addEventListener("input", function () { if (disc && $("sp-disc").value.trim().toUpperCase() !== disc.code) { disc = null; $("sp-disc-msg").textContent = ""; refresh(); } });
+
     function refresh() {
       var method = selected("sp_delivery");
       var pay = selected("sp_pay");
@@ -465,7 +513,11 @@
       $("sp-qty").textContent = qty();
       $("sp-subtotal").textContent = euro(subtotal());
       $("sp-shipping").textContent = method ? (ship > 0 ? euro(ship) : "Gratis") : "--";
-      $("sp-total").textContent = euro(subtotal() + ship);
+      var dsc = discountAmount();
+      show("sp-disc-row", dsc > 0);
+      $("sp-disc-code").textContent = disc ? disc.code : "";
+      $("sp-disc-amount").textContent = "− " + euro(dsc);
+      $("sp-total").textContent = euro(Math.max(0, subtotal() + ship - dsc));
     }
 
     function renderItems() {
@@ -527,6 +579,7 @@
       $("sp-email-req").textContent = "*";
       if (!selected("sp_delivery")) $("sp-del-home").checked = true;
       show("sp-new", true);
+      show("sp-disc-box", true);
       renderPicker(); renderCart(); refresh();
     }
 
@@ -626,6 +679,7 @@
       var b = collect();
       b.first_name = $("sp-first").value.trim();
       b.last_name = $("sp-last").value.trim();
+      b.discount_code = disc ? disc.code : "";
       b.items = Object.keys(cart).map(function (k) { var p = k.split("|"); return { color_code: p[0], size: p[1], quantity: cart[k] }; });
       return b;
     }
@@ -678,9 +732,9 @@
         if (isNew) {
           // Da qui in poi è un ordine come gli altri: il link personale permette di correggerlo.
           token = res.token; isNew = false; cart = {};
-          show("sp-new", false);
+          show("sp-new", false); show("sp-disc-box", false); disc = null;
           try { history.replaceState(null, "", "/spedizione/" + encodeURIComponent(token)); } catch (e) {}
-          delete b.first_name; delete b.last_name; delete b.items;
+          delete b.first_name; delete b.last_name; delete b.items; delete b.discount_code;
         }
         data = res; lastSubmit = b;
         showThanks();

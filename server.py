@@ -642,7 +642,7 @@ class TavolaraHandler(http.server.SimpleHTTPRequestHandler):
                 return
             data = read_json_body(self) or {}
             fields = ("first_name", "last_name", "delivery_method", "payment_method", "phone", "email",
-                      "address", "zip", "city", "province", "locker_name", "notes")
+                      "address", "zip", "city", "province", "locker_name", "notes", "discount_code")
             payload = {k: data.get(k) for k in fields if k in data}
             payload["items"] = [
                 {"color_code": i.get("color_code"), "size": i.get("size"), "quantity": i.get("quantity")}

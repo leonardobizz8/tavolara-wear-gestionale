@@ -468,6 +468,8 @@ function updatePricingBreakdown() {
   }
 
   let discount = state.discountAmount || 0.0;
+  if (state.discountType === "per_item") discount = discount * state.quantity;
+  else if (state.discountType === "percentage") discount = Math.round(subtotal * discount) / 100;
   discount = Math.min(subtotal, discount);
 
   const finalTotal = Math.max(0.0, Math.round((subtotal + shippingCost - discount) * 100) / 100);
@@ -556,7 +558,8 @@ dom.btnApplyDiscount.addEventListener("click", async () => {
 
     if (data && data.valid) {
       state.discountCode = data.code;
-      state.discountAmount = data.discount_value;
+      state.discountAmount = Number(data.discount_value) || 0;
+      state.discountType = data.discount_type || "fixed";
       dom.discountFeedback.className = "discount-feedback success";
       dom.discountFeedback.textContent = data.message || `Codice applicato! Sconto di ${data.discount_value.toFixed(2)} €`;
       updatePricingBreakdown();
