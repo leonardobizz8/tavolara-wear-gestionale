@@ -316,7 +316,7 @@ ON CONFLICT (product_id, color, size) DO NOTHING;
 -- Seed Configurazione
 INSERT INTO public.config (key, value) VALUES
     ('shirt_price', '30.00'),
-    ('shipping_locker', '4.50'),
+    ('shipping_locker', '4.99'),
     ('shipping_home', '6.00'),
     ('shipping_hand', '0.00'),
     ('bank_holder', 'Tavolara Wear S.r.l.'),

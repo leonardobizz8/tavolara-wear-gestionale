@@ -82,7 +82,7 @@ Prima di condividere il link ai clienti:
 1. Accedi a `http://localhost:8080/admin` con la password `tavolara2026`.
 2. Vai nella scheda **Prezzi & Tariffe**:
    - Inserisci il prezzo ufficiale della T-shirt (es. `30.00`).
-   - Inserisci il costo per la spedizione Locker (es. `4.50`).
+   - Inserisci il costo per la spedizione Locker (es. `4.99`).
    - Inserisci il costo per la spedizione a domicilio (es. `6.00`).
    - Inserisci il costo per la consegna a mano (es. `0.00`).
    - Clicca su **Salva Prezzi e Tariffe**.
