@@ -37,6 +37,14 @@
     .sp-step button { width: 28px; height: 28px; border-radius: 50%; border: 1px solid #cfd9e0; background: #fff; font-size: 16px; line-height: 1; cursor: pointer; color: var(--color-primary-navy); }
     .sp-step button:disabled { cursor: not-allowed; opacity: .4; }
     .sp-step span { min-width: 16px; font-weight: 600; }
+    .sp-sec { display: flex; align-items: center; gap: 10px; margin: 26px 0 12px; font-family: var(--font-serif); font-size: 18px; color: var(--color-primary-navy); }
+    .sp-sec > span:first-child { width: 26px; height: 26px; border-radius: 50%; background: var(--color-primary-navy); color: #fff; font: 600 13px/26px var(--font-sans, sans-serif); text-align: center; flex: none; }
+    .sp-addr-box { border: 1px solid #dce5eb; border-radius: 14px; background: #fbfdfe; padding: 14px 14px 4px; margin-bottom: 14px; }
+    .sp-addr-title { margin: 0 0 10px; font-weight: 600; font-size: 14px; color: var(--color-primary-navy); }
+    .sp-row-street { display: grid; grid-template-columns: 1fr 110px; gap: 10px; }
+    .sp-row-city { display: grid; grid-template-columns: 110px 1fr 100px; gap: 10px; }
+    @media (max-width: 520px) { .sp-row-city { grid-template-columns: 1fr 1fr; } .sp-row-city .form-group:nth-child(2) { grid-column: 1 / -1; grid-row: 1; } }
+    .form-input:disabled { background: #f1f4f6; color: #55636d; }
     @media (max-width: 380px) { .sp-sizes { grid-template-columns: repeat(2, 1fr); } }
   </style>
 </head>
@@ -71,6 +79,7 @@
             <p class="card-subtitle" id="sp-subtitle">Le tue magliette Tavolara Wear sono pronte. Dicci dove mandarle e come preferisci pagare.</p>
           </div>
 
+          <h3 class="sp-sec"><span>1</span> <span id="sp-sec1">Le tue magliette</span></h3>
           <ul class="sp-items" id="sp-items"></ul>
 
           <div id="sp-paid-box" class="alert-box sp-success sp-hidden">
@@ -82,32 +91,34 @@
 
           <fieldset id="sp-fields" style="border:0; padding:0; margin:0;">
             <div id="sp-new" class="sp-hidden">
-              <label class="form-label">Quali magliette vuoi? * <span class="muted" style="font-weight:400;">(<span id="sp-unit">--</span> l'una)</span></label>
+              <label class="form-label">Scegli colore, taglia e quantità * <span style="font-weight:400; color: var(--color-text-muted);">(<span id="sp-unit">--</span> l'una)</span></label>
               <div class="sp-pick" id="sp-pick"></div>
-              <div class="form-grid">
-                <div class="form-group">
-                  <label class="form-label" for="sp-first">Nome *</label>
-                  <input type="text" id="sp-first" class="form-input" placeholder="Mario" autocomplete="given-name">
-                </div>
-                <div class="form-group">
-                  <label class="form-label" for="sp-last">Cognome *</label>
-                  <input type="text" id="sp-last" class="form-input" placeholder="Rossi" autocomplete="family-name">
-                </div>
+            </div>
+
+            <h3 class="sp-sec"><span>2</span> I tuoi dati</h3>
+            <div class="form-grid">
+              <div class="form-group">
+                <label class="form-label" for="sp-first">Nome *</label>
+                <input type="text" id="sp-first" class="form-input" placeholder="Mario" autocomplete="given-name">
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="sp-last">Cognome *</label>
+                <input type="text" id="sp-last" class="form-input" placeholder="Rossi" autocomplete="family-name">
               </div>
             </div>
             <div class="form-grid">
               <div class="form-group">
-                <label class="form-label" for="sp-phone">Telefono *</label>
+                <label class="form-label" for="sp-phone">Telefono / WhatsApp *</label>
                 <input type="tel" id="sp-phone" class="form-input" placeholder="+39 340 123 4567" autocomplete="tel" required>
               </div>
               <div class="form-group">
-                <label class="form-label" for="sp-email">Email (facoltativa)</label>
+                <label class="form-label" for="sp-email">Email <span id="sp-email-req">*</span></label>
                 <input type="email" id="sp-email" class="form-input" placeholder="nome@email.it" autocomplete="email">
               </div>
             </div>
 
-            <div class="form-group" style="margin-top: 6px;">
-              <label class="form-label">Come vuoi ricevere le magliette? *</label>
+            <h3 class="sp-sec"><span>3</span> Spedizione</h3>
+            <div class="form-group">
               <div class="delivery-options">
                 <div class="delivery-card" data-delivery="home">
                   <div class="delivery-header">
@@ -117,7 +128,7 @@
                     </div>
                     <span class="delivery-price-badge" id="sp-badge-home">-- €</span>
                   </div>
-                  <p class="delivery-desc">Corriere al tuo indirizzo.</p>
+                  <p class="delivery-desc">Corriere al tuo indirizzo in tutta Italia.</p>
                 </div>
                 <div class="delivery-card" data-delivery="locker">
                   <div class="delivery-header">
@@ -142,47 +153,171 @@
               </div>
             </div>
 
-            <div id="sp-addr" class="delivery-subfields sp-hidden">
+            <div id="sp-addr" class="sp-addr-box sp-hidden">
+              <p class="sp-addr-title" id="sp-addr-title">Indirizzo di spedizione</p>
               <div class="form-group sp-locker-only">
                 <label class="form-label" for="sp-locker">Nome del locker o punto di ritiro *</label>
-                <input type="text" id="sp-locker" class="form-input" placeholder="es. InPost Carrefour via Roma">
+                <input type="text" id="sp-locker" class="form-input" placeholder="es. InPost Carrefour Olbia">
               </div>
-              <div class="form-group">
-                <label class="form-label" for="sp-address" id="sp-address-label">Via e numero civico *</label>
-                <input type="text" id="sp-address" class="form-input" placeholder="es. Via Tavolara 12" autocomplete="street-address">
+              <div class="sp-row-street">
+                <div class="form-group">
+                  <label class="form-label" for="sp-street" id="sp-street-label">Via / Piazza *</label>
+                  <input type="text" id="sp-street" class="form-input" placeholder="es. Via Tavolara" autocomplete="address-line1">
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="sp-civic">N. civico *</label>
+                  <input type="text" id="sp-civic" class="form-input" placeholder="12" maxlength="10">
+                </div>
               </div>
-              <div class="form-grid">
+              <div class="form-group sp-home-only">
+                <label class="form-label" for="sp-extra">Scala, interno, c/o, citofono <span style="font-weight:400;">(facoltativo)</span></label>
+                <input type="text" id="sp-extra" class="form-input" placeholder="es. Scala B, int. 4 — citofono Rossi" autocomplete="address-line2">
+              </div>
+              <div class="sp-row-city">
                 <div class="form-group">
                   <label class="form-label" for="sp-zip">CAP *</label>
                   <input type="text" id="sp-zip" class="form-input" placeholder="07026" inputmode="numeric" maxlength="5" autocomplete="postal-code">
                 </div>
                 <div class="form-group">
                   <label class="form-label" for="sp-city">Città *</label>
-                  <input type="text" id="sp-city" class="form-input" placeholder="es. Olbia" autocomplete="address-level2">
+                  <input type="text" id="sp-city" class="form-input" placeholder="Olbia" autocomplete="address-level2">
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="sp-province">Provincia *</label>
+                  <select id="sp-province" class="form-input" autocomplete="address-level1">
+                    <option value="">—</option>
+                    <option value="AG">AG</option>
+                    <option value="AL">AL</option>
+                    <option value="AN">AN</option>
+                    <option value="AO">AO</option>
+                    <option value="AP">AP</option>
+                    <option value="AQ">AQ</option>
+                    <option value="AR">AR</option>
+                    <option value="AT">AT</option>
+                    <option value="AV">AV</option>
+                    <option value="BA">BA</option>
+                    <option value="BG">BG</option>
+                    <option value="BI">BI</option>
+                    <option value="BL">BL</option>
+                    <option value="BN">BN</option>
+                    <option value="BO">BO</option>
+                    <option value="BR">BR</option>
+                    <option value="BS">BS</option>
+                    <option value="BT">BT</option>
+                    <option value="BZ">BZ</option>
+                    <option value="CA">CA</option>
+                    <option value="CB">CB</option>
+                    <option value="CE">CE</option>
+                    <option value="CH">CH</option>
+                    <option value="CL">CL</option>
+                    <option value="CN">CN</option>
+                    <option value="CO">CO</option>
+                    <option value="CR">CR</option>
+                    <option value="CS">CS</option>
+                    <option value="CT">CT</option>
+                    <option value="CZ">CZ</option>
+                    <option value="EN">EN</option>
+                    <option value="FC">FC</option>
+                    <option value="FE">FE</option>
+                    <option value="FG">FG</option>
+                    <option value="FI">FI</option>
+                    <option value="FM">FM</option>
+                    <option value="FR">FR</option>
+                    <option value="GE">GE</option>
+                    <option value="GO">GO</option>
+                    <option value="GR">GR</option>
+                    <option value="IM">IM</option>
+                    <option value="IS">IS</option>
+                    <option value="KR">KR</option>
+                    <option value="LC">LC</option>
+                    <option value="LE">LE</option>
+                    <option value="LI">LI</option>
+                    <option value="LO">LO</option>
+                    <option value="LT">LT</option>
+                    <option value="LU">LU</option>
+                    <option value="MB">MB</option>
+                    <option value="MC">MC</option>
+                    <option value="ME">ME</option>
+                    <option value="MI">MI</option>
+                    <option value="MN">MN</option>
+                    <option value="MO">MO</option>
+                    <option value="MS">MS</option>
+                    <option value="MT">MT</option>
+                    <option value="NA">NA</option>
+                    <option value="NO">NO</option>
+                    <option value="NU">NU</option>
+                    <option value="OR">OR</option>
+                    <option value="PA">PA</option>
+                    <option value="PC">PC</option>
+                    <option value="PD">PD</option>
+                    <option value="PE">PE</option>
+                    <option value="PG">PG</option>
+                    <option value="PI">PI</option>
+                    <option value="PN">PN</option>
+                    <option value="PO">PO</option>
+                    <option value="PR">PR</option>
+                    <option value="PT">PT</option>
+                    <option value="PU">PU</option>
+                    <option value="PV">PV</option>
+                    <option value="PZ">PZ</option>
+                    <option value="RA">RA</option>
+                    <option value="RC">RC</option>
+                    <option value="RE">RE</option>
+                    <option value="RG">RG</option>
+                    <option value="RI">RI</option>
+                    <option value="RM">RM</option>
+                    <option value="RN">RN</option>
+                    <option value="RO">RO</option>
+                    <option value="SA">SA</option>
+                    <option value="SI">SI</option>
+                    <option value="SO">SO</option>
+                    <option value="SP">SP</option>
+                    <option value="SR">SR</option>
+                    <option value="SS">SS</option>
+                    <option value="SU">SU</option>
+                    <option value="SV">SV</option>
+                    <option value="TA">TA</option>
+                    <option value="TE">TE</option>
+                    <option value="TN">TN</option>
+                    <option value="TO">TO</option>
+                    <option value="TP">TP</option>
+                    <option value="TR">TR</option>
+                    <option value="TS">TS</option>
+                    <option value="TV">TV</option>
+                    <option value="UD">UD</option>
+                    <option value="VA">VA</option>
+                    <option value="VB">VB</option>
+                    <option value="VC">VC</option>
+                    <option value="VE">VE</option>
+                    <option value="VI">VI</option>
+                    <option value="VR">VR</option>
+                    <option value="VT">VT</option>
+                    <option value="VV">VV</option>
+                  </select>
                 </div>
               </div>
               <div class="form-group">
-                <label class="form-label" for="sp-province">Provincia (sigla) <span id="sp-prov-req">*</span></label>
-                <input type="text" id="sp-province" class="form-input" placeholder="SS" maxlength="2" style="text-transform: uppercase;">
+                <label class="form-label" for="sp-country">Paese</label>
+                <input type="text" id="sp-country" class="form-input" value="Italia" disabled>
               </div>
             </div>
 
             <div class="form-group">
               <label class="form-label" for="sp-notes" id="sp-notes-label">Note (facoltative)</label>
-              <input type="text" id="sp-notes" class="form-input" placeholder="es. citofono, orari, dove preferisci incontrarci…">
+              <input type="text" id="sp-notes" class="form-input" placeholder="es. orari, indicazioni per il corriere…">
             </div>
 
+            <h3 class="sp-sec"><span>4</span> Pagamento</h3>
             <div class="form-group">
-              <label class="form-label">Come vuoi pagare? *</label>
               <div class="delivery-options">
                 <div class="delivery-card" data-pay="bonifico">
                   <div class="delivery-header">
                     <div class="delivery-title-box">
                       <input type="radio" name="sp_pay" id="sp-pay-bonifico" class="delivery-radio" value="bonifico">
-                      <label for="sp-pay-bonifico" class="delivery-name">Bonifico</label>
+                      <label for="sp-pay-bonifico" class="delivery-name">Bonifico bancario</label>
                     </div>
                   </div>
-                  <p class="delivery-desc">Ti diamo IBAN e causale da copiare.</p>
+                  <p class="delivery-desc">Dopo la conferma ti diamo IBAN e causale da copiare.</p>
                 </div>
                 <div class="delivery-card" data-pay="contanti">
                   <div class="delivery-header">
@@ -195,6 +330,8 @@
                 </div>
               </div>
             </div>
+
+            <h3 class="sp-sec"><span>5</span> Riepilogo</h3>
 
             <div class="pricing-breakdown">
               <div class="pricing-row"><span>Magliette (<span id="sp-qty">0</span>):</span><strong id="sp-subtotal">-- €</strong></div>
@@ -319,8 +456,9 @@
       var needAddr = method === "home" || method === "locker";
       show("sp-addr", needAddr);
       document.querySelectorAll(".sp-locker-only").forEach(function (el) { show(el, method === "locker"); });
-      $("sp-address-label").textContent = method === "locker" ? "Indirizzo del punto di ritiro *" : "Via e numero civico *";
-      $("sp-prov-req").textContent = method === "home" ? "*" : "";
+      document.querySelectorAll(".sp-home-only").forEach(function (el) { show(el, method === "home"); });
+      $("sp-addr-title").textContent = method === "locker" ? "Indirizzo del punto di ritiro" : "Indirizzo di spedizione";
+      $("sp-street-label").textContent = method === "locker" ? "Via / Piazza del punto di ritiro *" : "Via / Piazza *";
       $("sp-notes-label").textContent = method === "hand" ? "Dove e quando ti va bene incontrarci? (facoltativo)" : "Note per il corriere (facoltative)";
 
       var ship = shippingFor(method);
@@ -385,6 +523,9 @@
       ["home", "locker", "hand"].forEach(function (m) {
         $("sp-badge-" + m).textContent = shippingFor(m) > 0 ? "+" + euro(shippingFor(m)) : "Gratis";
       });
+      $("sp-sec1").textContent = "Scegli le magliette";
+      $("sp-email-req").textContent = "*";
+      if (!selected("sp_delivery")) $("sp-del-home").checked = true;
       show("sp-new", true);
       renderPicker(); renderCart(); refresh();
     }
@@ -394,6 +535,11 @@
       $("sp-name").textContent = c.first_name || "";
       $("sp-phone").value = c.phone || "";
       $("sp-email").value = c.email || "";
+      // Ordine già esistente: nome e cognome non si cambiano da qui.
+      $("sp-first").value = c.first_name || ""; $("sp-first").disabled = true;
+      $("sp-last").value = c.last_name || ""; $("sp-last").disabled = true;
+      $("sp-sec1").textContent = "Le tue magliette";
+      $("sp-email-req").textContent = "(facoltativa)";
       $("sp-badge-home").textContent = shippingFor("home") > 0 ? "+" + euro(shippingFor("home")) : "Gratis";
       $("sp-badge-locker").textContent = shippingFor("locker") > 0 ? "+" + euro(shippingFor("locker")) : "Gratis";
       $("sp-badge-hand").textContent = shippingFor("hand") > 0 ? "+" + euro(shippingFor("hand")) : "Gratis";
@@ -403,12 +549,14 @@
         var p = document.querySelector('input[name="sp_pay"][value="' + data.payment_method + '"]');
         if (p) p.checked = true;
         $("sp-locker").value = d.locker_name || "";
-        $("sp-address").value = d.address || "";
+        var a = splitAddress(d.address || "");
+        $("sp-street").value = a.street; $("sp-civic").value = a.civic; $("sp-extra").value = a.extra;
         $("sp-zip").value = d.zip || "";
         $("sp-city").value = d.city || "";
-        $("sp-province").value = d.province || "";
+        $("sp-province").value = (d.province || "").toUpperCase();
         $("sp-notes").value = d.notes || "";
       }
+      if (!selected("sp_delivery")) $("sp-del-home").checked = true;
       renderItems();
       show("sp-done-box", !!data.confirmed_at && !data.all_paid);
       show("sp-paid-box", !!data.all_paid);
@@ -445,6 +593,19 @@
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
 
+    // "Via Roma 12 - Scala B" <-> via, civico, dettagli
+    function joinAddress() {
+      var a = [$("sp-street").value.trim(), $("sp-civic").value.trim()].filter(Boolean).join(" ");
+      var x = $("sp-extra").value.trim();
+      return x && selected("sp_delivery") === "home" ? a + " - " + x : a;
+    }
+    function splitAddress(t) {
+      var x = "", i = t.indexOf(" - ");
+      if (i >= 0) { x = t.slice(i + 3); t = t.slice(0, i); }
+      var m = t.match(/^(.*?)[\s,]+(\d+[A-Za-z]?(?:\/\w+)?)$/);
+      return m ? { street: m[1], civic: m[2], extra: x } : { street: t, civic: "", extra: x };
+    }
+
     function collect() {
       return {
         delivery_method: selected("sp_delivery"),
@@ -452,10 +613,12 @@
         phone: $("sp-phone").value.trim(),
         email: $("sp-email").value.trim(),
         locker_name: $("sp-locker").value.trim(),
-        address: $("sp-address").value.trim(),
+        address: joinAddress(),
+        street: $("sp-street").value.trim(),
+        civic: $("sp-civic").value.trim(),
         zip: $("sp-zip").value.trim(),
         city: $("sp-city").value.trim(),
-        province: $("sp-province").value.trim().toUpperCase(),
+        province: $("sp-province").value,
         notes: $("sp-notes").value.trim()
       };
     }
@@ -472,14 +635,17 @@
         if (!b.items.length) return "Scegli almeno una maglietta.";
         if (!b.first_name || !b.last_name) return "Scrivi nome e cognome.";
       }
+      if (isNew && !b.email) return "Inserisci la tua email.";
       if (b.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(b.email)) return "Controlla l'email.";
       if ((b.phone.match(/\d/g) || []).length < 6) return "Inserisci il tuo numero di telefono.";
       if (!b.delivery_method) return "Scegli come ricevere le magliette.";
       if (b.delivery_method !== "hand") {
         if (b.delivery_method === "locker" && !b.locker_name) return "Scrivi il nome del locker o punto di ritiro.";
-        if (!b.address || !b.city) return "Inserisci indirizzo e città.";
+        if (!b.street) return "Inserisci la via o piazza.";
+        if (!b.civic) return "Inserisci il numero civico.";
         if (!/^\d{5}$/.test(b.zip)) return "Il CAP deve avere 5 cifre.";
-        if (b.delivery_method === "home" && !/^[A-Z]{2}$/.test(b.province)) return "Inserisci la sigla della provincia (es. SS).";
+        if (!b.city) return "Inserisci la città.";
+        if (!b.province) return "Scegli la provincia.";
       }
       if (!b.payment_method) return "Scegli come pagare.";
       return "";
@@ -502,6 +668,7 @@
     $("sp-submit").addEventListener("click", function () {
       var b = isNew ? collectNew() : collect();
       var err = validate(b);
+      delete b.street; delete b.civic;
       $("sp-err").textContent = err;
       show("sp-err", !!err);
       if (err) return;
