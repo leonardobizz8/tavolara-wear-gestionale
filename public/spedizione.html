@@ -24,6 +24,20 @@
     #sp-wire .wire-item-value { text-align: left; word-break: normal; overflow-wrap: anywhere; }
     .delivery-card { cursor: pointer; }
     .delivery-card.disabled { opacity: .45; cursor: not-allowed; }
+    .sp-pick { margin: 4px 0 18px; display: grid; gap: 14px; }
+    .sp-pick-color { border: 1px solid #dce5eb; border-radius: 14px; background: #fff; padding: 12px 14px; }
+    .sp-pick-color h4 { margin: 0 0 10px; font-size: 14.5px; color: var(--color-primary-navy); display: flex; align-items: center; gap: 8px; }
+    .sp-dot { width: 14px; height: 14px; border-radius: 50%; border: 1px solid #b9c6cf; display: inline-block; }
+    .sp-sizes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .sp-size { border: 1px solid #e3eaef; border-radius: 10px; padding: 7px 6px; text-align: center; }
+    .sp-size.has { border-color: var(--color-primary-navy); background: #f2f6f9; }
+    .sp-size.off { opacity: .4; }
+    .sp-size .sz { font-weight: 700; font-size: 13px; display: block; margin-bottom: 4px; }
+    .sp-step { display: flex; align-items: center; justify-content: center; gap: 8px; }
+    .sp-step button { width: 28px; height: 28px; border-radius: 50%; border: 1px solid #cfd9e0; background: #fff; font-size: 16px; line-height: 1; cursor: pointer; color: var(--color-primary-navy); }
+    .sp-step button:disabled { cursor: not-allowed; opacity: .4; }
+    .sp-step span { min-width: 16px; font-weight: 600; }
+    @media (max-width: 380px) { .sp-sizes { grid-template-columns: repeat(2, 1fr); } }
   </style>
 </head>
 <body>
@@ -52,9 +66,9 @@
       <section id="sp-form" class="sp-hidden">
         <div class="card-panel">
           <div class="card-title-group">
-            <span class="eyebrow">Il tuo ordine</span>
-            <h2 class="card-title">Ciao <span id="sp-name"></span>!</h2>
-            <p class="card-subtitle">Le tue magliette Tavolara Wear sono pronte. Dicci dove mandarle e come preferisci pagare.</p>
+            <span class="eyebrow" id="sp-eyebrow">Il tuo ordine</span>
+            <h2 class="card-title" id="sp-title">Ciao <span id="sp-name"></span>!</h2>
+            <p class="card-subtitle" id="sp-subtitle">Le tue magliette Tavolara Wear sono pronte. Dicci dove mandarle e come preferisci pagare.</p>
           </div>
 
           <ul class="sp-items" id="sp-items"></ul>
@@ -67,6 +81,20 @@
           </div>
 
           <fieldset id="sp-fields" style="border:0; padding:0; margin:0;">
+            <div id="sp-new" class="sp-hidden">
+              <label class="form-label">Quali magliette vuoi? * <span class="muted" style="font-weight:400;">(<span id="sp-unit">--</span> l'una)</span></label>
+              <div class="sp-pick" id="sp-pick"></div>
+              <div class="form-grid">
+                <div class="form-group">
+                  <label class="form-label" for="sp-first">Nome *</label>
+                  <input type="text" id="sp-first" class="form-input" placeholder="Mario" autocomplete="given-name">
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="sp-last">Cognome *</label>
+                  <input type="text" id="sp-last" class="form-input" placeholder="Rossi" autocomplete="family-name">
+                </div>
+              </div>
+            </div>
             <div class="form-grid">
               <div class="form-group">
                 <label class="form-label" for="sp-phone">Telefono *</label>
@@ -245,6 +273,10 @@
   (function () {
     "use strict";
     var token = decodeURIComponent((location.pathname.split("/spedizione/")[1] || "").split("/")[0] || new URLSearchParams(location.search).get("t") || "");
+    // Senza codice personale nel link: modulo universale, il cliente sceglie le magliette.
+    var isNew = !token;
+    var cart = {};   // "navy|M" -> quantità
+    var variants = [];
     var data = null;
     var lastSubmit = null;
     var $ = function (id) { return document.getElementById(id); };
@@ -259,10 +291,13 @@
     }
 
     function cfgNum(k) { return Number((data && data.config && data.config[k]) || 0); }
+    function cartQty() { return Object.keys(cart).reduce(function (s, k) { return s + cart[k]; }, 0); }
     function subtotal() {
+      if (isNew) return cartQty() * cfgNum("shirt_price");
       return (data.orders || []).reduce(function (s, o) { return s + (Number(o.total_amount) || 0) - (Number(o.shipping_cost) || 0); }, 0);
     }
     function qty() {
+      if (isNew) return cartQty();
       return (data.orders || []).reduce(function (s, o) {
         return s + (o.items || []).reduce(function (a, i) { return a + (Number(i.quantity) || 0); }, 0);
       }, 0);
@@ -304,6 +339,54 @@
         });
       });
       $("sp-items").innerHTML = rows.join("") || '<li><span class="muted">Nessun articolo</span></li>';
+    }
+
+    function renderPicker() {
+      var colors = [];
+      variants.forEach(function (v) { if (colors.indexOf(v.color_code) < 0) colors.push(v.color_code); });
+      $("sp-pick").innerHTML = colors.map(function (cc) {
+        var vs = variants.filter(function (v) { return v.color_code === cc; });
+        var name = cc === "navy" ? "Blu navy" : (vs[0].color || cc);
+        var dot = cc === "navy" ? "#1d2a44" : (cc === "white" ? "#ffffff" : "#ccc");
+        return '<div class="sp-pick-color"><h4><span class="sp-dot" style="background:' + dot + '"></span>' + esc(name) + '</h4><div class="sp-sizes">' +
+          vs.map(function (v) {
+            var k = cc + "|" + v.size, n = cart[k] || 0;
+            return '<div class="sp-size' + (n ? " has" : "") + (v.available ? "" : " off") + '"><span class="sz">' + esc(v.size) + '</span>' +
+              (v.available
+                ? '<div class="sp-step"><button type="button" data-k="' + esc(k) + '" data-d="-1"' + (n ? "" : " disabled") + ' aria-label="Togli">−</button><span>' + n + '</span><button type="button" data-k="' + esc(k) + '" data-d="1" aria-label="Aggiungi">+</button></div>'
+                : '<span class="muted" style="font-size:12px;">esaurita</span>') + '</div>';
+          }).join("") + '</div></div>';
+      }).join("");
+    }
+
+    $("sp-pick").addEventListener("click", function (e) {
+      var b = e.target.closest("button[data-k]");
+      if (!b || b.disabled) return;
+      var k = b.dataset.k, n = Math.max(0, Math.min(20, (cart[k] || 0) + Number(b.dataset.d)));
+      if (n) cart[k] = n; else delete cart[k];
+      renderPicker(); renderCart(); refresh();
+    });
+
+    function renderCart() {
+      var rows = Object.keys(cart).map(function (k) {
+        var p = k.split("|"), v = variants.filter(function (x) { return x.color_code === p[0] && x.size === p[1]; })[0] || {};
+        var name = p[0] === "navy" ? "Blu navy" : (v.color || p[0]);
+        return '<li><span>' + cart[k] + '× T-shirt ' + esc(name) + ' · taglia <strong>' + esc(p[1]) + '</strong></span><span>' + euro(cart[k] * cfgNum("shirt_price")) + '</span></li>';
+      });
+      $("sp-items").innerHTML = rows.join("");
+      show("sp-items", rows.length > 0);
+    }
+
+    function setupNew() {
+      $("sp-eyebrow").textContent = "Ordina";
+      $("sp-title").textContent = "Le tue magliette Tavolara Wear";
+      $("sp-subtitle").textContent = "Scegli colore, taglia e quante ne vuoi. Poi dicci dove mandarle e come preferisci pagare.";
+      $("sp-unit").textContent = euro(cfgNum("shirt_price"));
+      ["home", "locker", "hand"].forEach(function (m) {
+        $("sp-badge-" + m).textContent = shippingFor(m) > 0 ? "+" + euro(shippingFor(m)) : "Gratis";
+      });
+      show("sp-new", true);
+      renderPicker(); renderCart(); refresh();
     }
 
     function fill() {
@@ -376,8 +459,20 @@
         notes: $("sp-notes").value.trim()
       };
     }
+    function collectNew() {
+      var b = collect();
+      b.first_name = $("sp-first").value.trim();
+      b.last_name = $("sp-last").value.trim();
+      b.items = Object.keys(cart).map(function (k) { var p = k.split("|"); return { color_code: p[0], size: p[1], quantity: cart[k] }; });
+      return b;
+    }
 
     function validate(b) {
+      if (isNew) {
+        if (!b.items.length) return "Scegli almeno una maglietta.";
+        if (!b.first_name || !b.last_name) return "Scrivi nome e cognome.";
+      }
+      if (b.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(b.email)) return "Controlla l'email.";
       if ((b.phone.match(/\d/g) || []).length < 6) return "Inserisci il tuo numero di telefono.";
       if (!b.delivery_method) return "Scegli come ricevere le magliette.";
       if (b.delivery_method !== "hand") {
@@ -391,7 +486,8 @@
     }
 
     function send(body) {
-      return fetch("/api/spedizione/" + encodeURIComponent(token), {
+      var url = isNew ? "/api/ordine-universale" : "/api/spedizione/" + encodeURIComponent(token);
+      return fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body)
@@ -404,7 +500,7 @@
     }
 
     $("sp-submit").addEventListener("click", function () {
-      var b = collect();
+      var b = isNew ? collectNew() : collect();
       var err = validate(b);
       $("sp-err").textContent = err;
       show("sp-err", !!err);
@@ -412,6 +508,13 @@
       var btn = $("sp-submit");
       btn.disabled = true; btn.textContent = "Invio…";
       send(b).then(function (res) {
+        if (isNew) {
+          // Da qui in poi è un ordine come gli altri: il link personale permette di correggerlo.
+          token = res.token; isNew = false; cart = {};
+          show("sp-new", false);
+          try { history.replaceState(null, "", "/spedizione/" + encodeURIComponent(token)); } catch (e) {}
+          delete b.first_name; delete b.last_name; delete b.items;
+        }
         data = res; lastSubmit = b;
         showThanks();
       }).catch(function (e) {
@@ -430,6 +533,10 @@
     });
 
     $("sp-edit").addEventListener("click", function () {
+      $("sp-eyebrow").textContent = "Il tuo ordine";
+      $("sp-title").innerHTML = 'Ciao <span id="sp-name"></span>!';
+      $("sp-subtitle").textContent = "Puoi correggere i dati e salvarli di nuovo.";
+      show("sp-items", true);
       fill();
       show("sp-thanks", false);
       show("sp-form", true);
@@ -459,7 +566,24 @@
       });
     });
 
-    if (!token || token.length < 16) {
+    if (isNew) {
+      $("sp-loading").textContent = "Carico il modulo…";
+      fetch("/api/ordine-universale").then(function (r) {
+        return r.json().then(function (j) { if (!r.ok) throw new Error(j.message || ""); return j; });
+      }).then(function (res) {
+        data = { config: res.config || {} };
+        variants = res.variants || [];
+        show("sp-loading", false);
+        setupNew();
+        show("sp-form", true);
+      }).catch(function (e) {
+        show("sp-loading", false);
+        $("sp-fatal-msg").textContent = "Il modulo non è disponibile in questo momento. Riprova tra poco.";
+        show("sp-fatal", true);
+      });
+      return;
+    }
+    if (token.length < 16) {
       show("sp-loading", false); show("sp-fatal", true);
       return;
     }

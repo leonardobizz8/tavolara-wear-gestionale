@@ -9,7 +9,7 @@
   },
   "redirects": [
     {
-      "source": "/((?!spedizione|api/|assets/|css/|js/|favicon|modulo|ordina|ordine).*)",
+      "source": "/((?!spedizione|api/|assets/|css/|js/|favicon|modulo|ordina|ordine).+)",
       "has": [
         {
           "type": "host",
@@ -28,6 +28,16 @@
     {
       "source": "/api",
       "destination": "/api/index.py"
+    },
+    {
+      "source": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "ordini.tavolarawear.it"
+        }
+      ],
+      "destination": "/spedizione"
     },
     {
       "source": "/",

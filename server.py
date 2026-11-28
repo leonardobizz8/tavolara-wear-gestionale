@@ -150,6 +150,17 @@ class TavolaraHandler(http.server.SimpleHTTPRequestHandler):
                 send_error_json(self, e.args[0], status=502)
             return
 
+        # Modulo universale: prezzi e varianti per scegliere le magliette
+        if path == "/api/ordine-universale":
+            if not sb.is_configured():
+                send_error_json(self, "Servizio non disponibile.", status=503)
+                return
+            try:
+                send_json(self, sb.rpc("get_universal_form", {}))
+            except sb.SupabaseError as e:
+                send_error_json(self, e.args[0], status=502)
+            return
+
         # Modulo "spedizione e pagamento" per chi ha già ordinato
         if path.startswith("/api/spedizione/"):
             token = path.split("/api/spedizione/", 1)[1].strip()
@@ -625,6 +636,26 @@ class TavolaraHandler(http.server.SimpleHTTPRequestHandler):
         # -----------------------------
         # PUBLIC: Validate Discount Code
         # -----------------------------
+        if path == "/api/ordine-universale":
+            if not sb.is_configured():
+                send_error_json(self, "Servizio non disponibile.", status=503)
+                return
+            data = read_json_body(self) or {}
+            fields = ("first_name", "last_name", "delivery_method", "payment_method", "phone", "email",
+                      "address", "zip", "city", "province", "locker_name", "notes")
+            payload = {k: data.get(k) for k in fields if k in data}
+            payload["items"] = [
+                {"color_code": i.get("color_code"), "size": i.get("size"), "quantity": i.get("quantity")}
+                for i in (data.get("items") or []) if isinstance(i, dict)
+            ][:30]
+            try:
+                summary = sb.rpc("create_customer_order", {"p_data": payload})
+            except sb.SupabaseError as e:
+                send_error_json(self, e.args[0], status=400 if e.code == "P0001" else 502)
+                return
+            send_json(self, summary or {}, status=201)
+            return
+
         if path.startswith("/api/spedizione/"):
             token = path.split("/api/spedizione/", 1)[1].strip()
             if not sb.is_configured():
