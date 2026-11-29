@@ -45,6 +45,22 @@
     .sp-row-city { display: grid; grid-template-columns: 110px 1fr 100px; gap: 10px; }
     @media (max-width: 600px) { .sp-row-city .form-group:nth-child(2) { grid-column: 1 / -1; grid-row: 1; } }
     .form-input:disabled { background: #f1f4f6; color: #55636d; }
+    .sp-lk-box { border: 1px solid #dce5eb; border-radius: 14px; background: #fbfdfe; padding: 14px; margin-bottom: 14px; }
+    .sp-lk-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+    .sp-lk-head .btn-secondary { width: auto; padding: 8px 14px; font-size: 14px; }
+    .sp-lk-msg { margin: 8px 0 0; font-size: 13px; color: var(--color-text-muted); }
+    .sp-lk-msg.err { color: #8a1f1f; }
+    .sp-lk-list { display: grid; gap: 8px; margin-top: 10px; }
+    .sp-lk-list:empty { display: none; }
+    .sp-lk { display: flex; gap: 10px; align-items: flex-start; border: 1px solid #dce5eb; border-radius: 12px; background: #fff; padding: 10px 12px; cursor: pointer; }
+    .sp-lk:hover { border-color: #b9c6cf; }
+    .sp-lk.on { border-color: var(--color-primary-navy); background: #f2f6f9; box-shadow: 0 0 0 1px var(--color-primary-navy) inset; }
+    .sp-lk input { margin-top: 3px; accent-color: var(--color-primary-navy); flex: none; }
+    .sp-lk-body { flex: 1; min-width: 0; font-size: 13.5px; line-height: 1.4; }
+    .sp-lk-body strong { display: block; color: var(--color-primary-navy); font-size: 14px; }
+    .sp-lk-body .muted { color: var(--color-text-muted); font-size: 12.5px; }
+    .sp-lk-body a { font-size: 12.5px; }
+    .sp-lk-dist { flex: none; font-size: 12.5px; font-weight: 600; color: var(--color-primary-navy); white-space: nowrap; }
     /* ---------- Telefono ---------- */
     html, body { overflow-x: hidden; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
     @media (max-width: 600px) {
@@ -76,6 +92,7 @@
       .wire-instruction-card { padding: 16px 12px; }
       .btn-copy { flex: none; }
     }
+    @media (max-width: 600px) { .sp-lk-box { padding: 12px 10px; } .sp-lk-head .btn-secondary { width: 100%; } }
     @media (max-width: 345px) { .sp-sizes { grid-template-columns: repeat(2, 1fr); } }
   </style>
 </head>
@@ -91,6 +108,9 @@
     </header>
 
     <main>
+      <div id="sp-test" class="alert-box alert-info sp-hidden" style="text-align:center;">
+        <strong>Modalità prova</strong>: puoi compilare tutto e confermare, ma nessun ordine viene salvato e non arriva niente a nessuno.
+      </div>
       <div id="sp-loading" class="card-panel sp-center">Carico il tuo ordine…</div>
 
       <div id="sp-fatal" class="card-panel sp-hidden">
@@ -148,28 +168,18 @@
               </div>
             </div>
 
-            <h3 class="sp-sec"><span>3</span> Spedizione</h3>
+            <h3 class="sp-sec"><span>3</span> Consegna</h3>
             <div class="form-group">
               <div class="delivery-options">
-                <div class="delivery-card" data-delivery="home">
+                <div class="delivery-card active" data-delivery="locker">
                   <div class="delivery-header">
                     <div class="delivery-title-box">
-                      <input type="radio" name="sp_delivery" id="sp-del-home" class="delivery-radio" value="home">
-                      <label for="sp-del-home" class="delivery-name">Spedizione a casa</label>
-                    </div>
-                    <span class="delivery-price-badge" id="sp-badge-home">-- €</span>
-                  </div>
-                  <p class="delivery-desc">Corriere al tuo indirizzo in tutta Italia.</p>
-                </div>
-                <div class="delivery-card" data-delivery="locker">
-                  <div class="delivery-header">
-                    <div class="delivery-title-box">
-                      <input type="radio" name="sp_delivery" id="sp-del-locker" class="delivery-radio" value="locker">
-                      <label for="sp-del-locker" class="delivery-name">Locker / punto di ritiro</label>
+                      <input type="radio" name="sp_delivery" id="sp-del-locker" class="delivery-radio" value="locker" checked>
+                      <label for="sp-del-locker" class="delivery-name">Locker InPost</label>
                     </div>
                     <span class="delivery-price-badge" id="sp-badge-locker">-- €</span>
                   </div>
-                  <p class="delivery-desc">InPost, Fermopoint o simili vicino a te.</p>
+                  <p class="delivery-desc">Scrivi il tuo indirizzo e ti mostriamo i locker più vicini: ritiri quando vuoi, anche la sera.</p>
                 </div>
                 <div class="delivery-card" data-delivery="hand">
                   <div class="delivery-header">
@@ -179,30 +189,22 @@
                     </div>
                     <span class="delivery-price-badge" id="sp-badge-hand">Gratis</span>
                   </div>
-                  <p class="delivery-desc">Ci mettiamo d'accordo su WhatsApp per luogo e orario.</p>
+                  <p class="delivery-desc">Paghi in contanti quando ci vediamo. Ci mettiamo d'accordo su WhatsApp per luogo e orario.</p>
                 </div>
               </div>
             </div>
 
-            <div id="sp-addr" class="sp-addr-box sp-hidden">
-              <p class="sp-addr-title" id="sp-addr-title">Indirizzo di spedizione</p>
-              <div class="form-group sp-locker-only">
-                <label class="form-label" for="sp-locker">Nome del locker o punto di ritiro *</label>
-                <input type="text" id="sp-locker" class="form-input" placeholder="es. InPost Carrefour Olbia">
-              </div>
+            <div id="sp-addr" class="sp-addr-box">
+              <p class="sp-addr-title">Il tuo indirizzo</p>
               <div class="sp-row-street">
                 <div class="form-group">
-                  <label class="form-label" for="sp-street" id="sp-street-label">Via / Piazza *</label>
+                  <label class="form-label" for="sp-street">Via / Piazza *</label>
                   <input type="text" id="sp-street" class="form-input" placeholder="es. Via Tavolara" autocomplete="address-line1">
                 </div>
                 <div class="form-group">
                   <label class="form-label" for="sp-civic">N. civico *</label>
-                  <input type="text" id="sp-civic" class="form-input" placeholder="12" maxlength="10">
+                  <input type="text" id="sp-civic" class="form-input" placeholder="12" maxlength="10" autocomplete="off">
                 </div>
-              </div>
-              <div class="form-group sp-home-only">
-                <label class="form-label" for="sp-extra">Scala, interno, c/o, citofono <span style="font-weight:400;">(facoltativo)</span></label>
-                <input type="text" id="sp-extra" class="form-input" placeholder="es. Scala B, int. 4 — citofono Rossi" autocomplete="address-line2">
               </div>
               <div class="sp-row-city">
                 <div class="form-group">
@@ -333,18 +335,27 @@
               </div>
             </div>
 
+            <div class="sp-lk-box" id="sp-lk-box">
+              <div class="sp-lk-head">
+                <p class="sp-addr-title" style="margin:0;">Scegli il locker InPost *</p>
+                <button type="button" class="btn-secondary" id="sp-lk-search">Trova i locker vicini</button>
+              </div>
+              <p class="sp-lk-msg" id="sp-lk-msg">Compila via, numero civico e CAP: ti mostriamo i locker più vicini a casa tua.</p>
+              <div class="sp-lk-list" id="sp-lk-list" role="radiogroup" aria-label="Locker InPost"></div>
+            </div>
+
             <div class="form-group">
               <label class="form-label" for="sp-notes" id="sp-notes-label">Note (facoltative)</label>
-              <input type="text" id="sp-notes" class="form-input" placeholder="es. orari, indicazioni per il corriere…">
+              <input type="text" id="sp-notes" class="form-input" placeholder="Qualcosa che dobbiamo sapere?">
             </div>
 
             <h3 class="sp-sec"><span>4</span> Pagamento</h3>
             <div class="form-group">
               <div class="delivery-options">
-                <div class="delivery-card" data-pay="bonifico">
+                <div class="delivery-card active" data-pay="bonifico">
                   <div class="delivery-header">
                     <div class="delivery-title-box">
-                      <input type="radio" name="sp_pay" id="sp-pay-bonifico" class="delivery-radio" value="bonifico">
+                      <input type="radio" name="sp_pay" id="sp-pay-bonifico" class="delivery-radio" value="bonifico" checked>
                       <label for="sp-pay-bonifico" class="delivery-name">Bonifico bancario</label>
                     </div>
                   </div>
@@ -453,6 +464,8 @@
     var token = decodeURIComponent((location.pathname.split("/spedizione/")[1] || "").split("/")[0] || new URLSearchParams(location.search).get("t") || "");
     // Senza codice personale nel link: modulo universale, il cliente sceglie le magliette.
     var isNew = !token;
+    // ?prova=1: tutto il modulo funziona (anche la ricerca locker) ma l'ordine NON viene salvato.
+    var isTest = /^(1|si|true)$/i.test(new URLSearchParams(location.search).get("prova") || "");
     var cart = {};   // "navy|M" -> quantità
     var variants = [];
     var data = null;
@@ -522,28 +535,28 @@
     $("sp-disc").addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); applyDiscount(); } });
     $("sp-disc").addEventListener("input", function () { if (disc && $("sp-disc").value.trim().toUpperCase() !== disc.code) { disc = null; $("sp-disc-msg").textContent = ""; refresh(); } });
 
+    var lastMethod = "";
     function refresh() {
-      var method = selected("sp_delivery");
+      var method = selected("sp_delivery") || "locker";
+      // Contanti solo con la consegna a mano (proposti di default); il locker si paga con bonifico.
+      if (method !== lastMethod && lastMethod) {
+        if (method === "hand") $("sp-pay-contanti").checked = true;
+        else $("sp-pay-bonifico").checked = true;
+      }
+      lastMethod = method;
+      $("sp-pay-contanti").disabled = method !== "hand";
+      if (method !== "hand" && selected("sp_pay") === "contanti") $("sp-pay-bonifico").checked = true;
       var pay = selected("sp_pay");
       document.querySelectorAll(".delivery-card[data-delivery]").forEach(function (c) { c.classList.toggle("active", c.dataset.delivery === method); });
-      var cashCard = document.querySelector('.delivery-card[data-pay="contanti"]');
-      cashCard.classList.toggle("disabled", method && method !== "hand");
-      $("sp-pay-contanti").disabled = !!method && method !== "hand";
-      if (pay === "contanti" && method && method !== "hand") { $("sp-pay-bonifico").checked = true; pay = "bonifico"; }
       document.querySelectorAll(".delivery-card[data-pay]").forEach(function (c) { c.classList.toggle("active", c.dataset.pay === pay); });
-
-      var needAddr = method === "home" || method === "locker";
-      show("sp-addr", needAddr);
-      document.querySelectorAll(".sp-locker-only").forEach(function (el) { show(el, method === "locker"); });
-      document.querySelectorAll(".sp-home-only").forEach(function (el) { show(el, method === "home"); });
-      $("sp-addr-title").textContent = method === "locker" ? "Indirizzo del punto di ritiro" : "Indirizzo di spedizione";
-      $("sp-street-label").textContent = method === "locker" ? "Via / Piazza del punto di ritiro *" : "Via / Piazza *";
-      $("sp-notes-label").textContent = method === "hand" ? "Dove e quando ti va bene incontrarci? (facoltativo)" : "Note per il corriere (facoltative)";
-
+      document.querySelector('.delivery-card[data-pay="contanti"]').classList.toggle("disabled", method !== "hand");
+      show("sp-addr", method === "locker");
+      show("sp-lk-box", method === "locker");
+      $("sp-notes-label").textContent = method === "hand" ? "Dove e quando ti va bene incontrarci? (facoltativo)" : "Note (facoltative)";
       var ship = shippingFor(method);
       $("sp-qty").textContent = qty();
       $("sp-subtotal").textContent = euro(subtotal());
-      $("sp-shipping").textContent = method ? (ship > 0 ? euro(ship) : "Gratis") : "--";
+      $("sp-shipping").textContent = ship > 0 ? euro(ship) : "Gratis";
       var dsc = discountAmount();
       show("sp-disc-row", dsc > 0);
       $("sp-disc-code").textContent = disc ? disc.code : "";
@@ -604,12 +617,10 @@
       $("sp-title").textContent = "Le tue magliette Tavolara Wear";
       $("sp-subtitle").textContent = "Scegli colore, taglia e quante ne vuoi. Poi dicci dove mandarle e come preferisci pagare.";
       $("sp-unit").textContent = euro(cfgNum("shirt_price"));
-      ["home", "locker", "hand"].forEach(function (m) {
-        $("sp-badge-" + m).textContent = shippingFor(m) > 0 ? "+" + euro(shippingFor(m)) : "Gratis";
-      });
+      $("sp-badge-locker").textContent = shippingFor("locker") > 0 ? "+" + euro(shippingFor("locker")) : "Gratis";
+      $("sp-badge-hand").textContent = shippingFor("hand") > 0 ? "+" + euro(shippingFor("hand")) : "Gratis";
       $("sp-sec1").textContent = "Scegli le magliette";
       $("sp-email-req").textContent = "*";
-      if (!selected("sp_delivery")) $("sp-del-home").checked = true;
       show("sp-new", true);
       show("sp-disc-box", true);
       renderPicker(); renderCart(); refresh();
@@ -625,23 +636,22 @@
       $("sp-last").value = c.last_name || ""; $("sp-last").disabled = true;
       $("sp-sec1").textContent = "Le tue magliette";
       $("sp-email-req").textContent = "(facoltativa)";
-      $("sp-badge-home").textContent = shippingFor("home") > 0 ? "+" + euro(shippingFor("home")) : "Gratis";
       $("sp-badge-locker").textContent = shippingFor("locker") > 0 ? "+" + euro(shippingFor("locker")) : "Gratis";
       $("sp-badge-hand").textContent = shippingFor("hand") > 0 ? "+" + euro(shippingFor("hand")) : "Gratis";
       if (data.confirmed_at) {
-        var r = document.querySelector('input[name="sp_delivery"][value="' + d.method + '"]');
-        if (r) r.checked = true;
-        var p = document.querySelector('input[name="sp_pay"][value="' + data.payment_method + '"]');
-        if (p) p.checked = true;
-        $("sp-locker").value = d.locker_name || "";
+        $(d.method === "hand" ? "sp-del-hand" : "sp-del-locker").checked = true;
+        lastMethod = d.method === "hand" ? "hand" : "locker";
+        $(data.payment_method === "contanti" && d.method === "hand" ? "sp-pay-contanti" : "sp-pay-bonifico").checked = true;
         var a = splitAddress(d.address || "");
-        $("sp-street").value = a.street; $("sp-civic").value = a.civic; $("sp-extra").value = a.extra;
+        $("sp-street").value = a.street; $("sp-civic").value = a.civic;
         $("sp-zip").value = d.zip || "";
         $("sp-city").value = d.city || "";
         $("sp-province").value = (d.province || "").toUpperCase();
         $("sp-notes").value = d.notes || "";
+        // Locker già scelto in passato (solo se era un locker InPost)
+        var code = d.method === "locker" && /\b(IT[A-Z0-9]{5,})\b/.exec(d.locker_name || "");
+        if (code) { locker = { code: code[1], label: d.locker_name }; lockers = []; renderLockers(); }
       }
-      if (!selected("sp_delivery")) $("sp-del-home").checked = true;
       renderItems();
       show("sp-done-box", !!data.confirmed_at && !data.all_paid);
       show("sp-paid-box", !!data.all_paid);
@@ -659,9 +669,11 @@
       $("sp-thanks-name").textContent = c.first_name || "";
       var cash = data.payment_method === "contanti";
       var method = (data.delivery || {}).method;
+      var lk = (data.delivery || {}).locker_name;
       $("sp-thanks-msg").textContent = method === "hand"
         ? "Ti scriviamo su WhatsApp per metterci d'accordo sulla consegna."
-        : "Spediamo le magliette appena riceviamo il pagamento.";
+        : "Appena riceviamo il pagamento spediamo le magliette al " +
+          (method === "locker" && lk ? lk.replace(/^InPost /, "locker InPost ") : "tuo locker InPost") + ".";
       show("sp-wire", !cash);
       show("sp-cash", cash);
       $("sp-cash-amount").textContent = euro(totalDue());
@@ -678,26 +690,90 @@
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
 
-    // "Via Roma 12 - Scala B" <-> via, civico, dettagli
+    // "Via Roma 12" <-> via, civico
     function joinAddress() {
-      var a = [$("sp-street").value.trim(), $("sp-civic").value.trim()].filter(Boolean).join(" ");
-      var x = $("sp-extra").value.trim();
-      return x && selected("sp_delivery") === "home" ? a + " - " + x : a;
+      return [$("sp-street").value.trim(), $("sp-civic").value.trim()].filter(Boolean).join(" ");
     }
     function splitAddress(t) {
-      var x = "", i = t.indexOf(" - ");
-      if (i >= 0) { x = t.slice(i + 3); t = t.slice(0, i); }
-      var m = t.match(/^(.*?)[\s,]+(\d+[A-Za-z]?(?:\/\w+)?)$/);
-      return m ? { street: m[1], civic: m[2], extra: x } : { street: t, civic: "", extra: x };
+      var i = t.indexOf(" - ");
+      if (i >= 0) t = t.slice(0, i);
+      var m = t.match(/^(.*?)[\s,]+(\d+[A-Za-z]?(?:\/\w+)?|snc)$/i);
+      return m ? { street: m[1], civic: m[2] } : { street: t, civic: "" };
     }
+
+    // ---------- Locker InPost più vicini ----------
+    var lockers = [];      // risultati dell'ultima ricerca
+    var locker = null;     // { code, label } scelto dal cliente
+    var lkTimer = null, lkKey = "", lkSeq = 0;
+    function lkMsg(t, err) { $("sp-lk-msg").textContent = t; $("sp-lk-msg").classList.toggle("err", !!err); }
+    function dist(m) { return m == null ? "" : (m < 1000 ? Math.round(m / 10) * 10 + " m" : (m / 1000).toLocaleString("it-IT", { maximumFractionDigits: 1 }) + " km"); }
+    function lockerLabel(l) {
+      return "InPost " + l.code + " — " + [l.description, l.street, (l.zip + " " + l.city).trim()].filter(Boolean).join(", ");
+    }
+    function renderLockers() {
+      var list = lockers.slice();
+      // il locker già scelto resta visibile anche se non è tra i risultati
+      if (locker && !list.some(function (l) { return l.code === locker.code; })) list.unshift({ code: locker.code, saved: locker.label });
+      $("sp-lk-list").innerHTML = list.map(function (l) {
+        var on = locker && locker.code === l.code;
+        var map = l.lat != null ? '<a href="https://www.google.com/maps/search/?api=1&query=' + l.lat + "," + l.lng + '" target="_blank" rel="noopener">Vedi sulla mappa</a>' : "";
+        var body = l.saved
+          ? "<strong>Locker scelto</strong>" + esc(l.saved)
+          : "<strong>" + esc(l.description || ("Locker " + l.code)) + "</strong>" + esc(l.street) + ", " + esc(l.zip + " " + l.city) +
+            '<br><span class="muted">Codice ' + esc(l.code) + "</span>" + (map ? " · " + map : "");
+        return '<label class="sp-lk' + (on ? " on" : "") + '"><input type="radio" name="sp_locker" value="' + esc(l.code) + '"' + (on ? " checked" : "") + '>' +
+          '<span class="sp-lk-body">' + body + "</span>" + (l.saved ? "" : '<span class="sp-lk-dist">' + dist(l.distance) + "</span>") + "</label>";
+      }).join("");
+    }
+    $("sp-lk-list").addEventListener("change", function (e) {
+      if (e.target.name !== "sp_locker") return;
+      var l = lockers.filter(function (x) { return x.code === e.target.value; })[0];
+      if (l) locker = { code: l.code, label: lockerLabel(l) };
+      renderLockers();
+    });
+    function addrReady() {
+      return $("sp-street").value.trim() && $("sp-civic").value.trim() && /^\d{5}$/.test($("sp-zip").value.trim());
+    }
+    function searchLockers(manual) {
+      if (!addrReady()) {
+        if (manual) lkMsg("Prima scrivi via, numero civico e CAP (5 cifre).", true);
+        return;
+      }
+      var q = { street: $("sp-street").value.trim(), civic: $("sp-civic").value.trim(), zip: $("sp-zip").value.trim(), city: $("sp-city").value.trim() };
+      var key = JSON.stringify(q);
+      if (!manual && key === lkKey) return;
+      lkKey = key;
+      var seq = ++lkSeq;
+      lkMsg("Cerco i locker InPost vicini a " + q.street + " " + q.civic + "…");
+      $("sp-lk-search").disabled = true;
+      fetch("/api/inpost/lockers?" + new URLSearchParams(q).toString())
+        .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) throw new Error(j.message || j.error || ""); return j; }); })
+        .then(function (res) {
+          if (seq !== lkSeq) return;
+          lockers = res.lockers || [];
+          if (!lockers.length) lkMsg("Nessun locker InPost trovato vicino a questo indirizzo. Controlla CAP e città.", true);
+          else lkMsg(res.precise ? "I locker più vicini al tuo indirizzo. Tocca quello che preferisci:" : "Non abbiamo trovato il numero civico esatto: ecco i locker vicini al tuo CAP. Tocca quello che preferisci:");
+          renderLockers();
+        })
+        .catch(function (e) {
+          if (seq !== lkSeq) return;
+          lkKey = "";
+          lkMsg(e.message || "Non riesco a cercare i locker, riprova.", true);
+        })
+        .then(function () { if (seq === lkSeq) $("sp-lk-search").disabled = false; });
+    }
+    $("sp-lk-search").addEventListener("click", function () { searchLockers(true); });
+    ["sp-street", "sp-civic", "sp-zip", "sp-city"].forEach(function (id) {
+      $(id).addEventListener("input", function () { clearTimeout(lkTimer); lkTimer = setTimeout(function () { searchLockers(false); }, 900); });
+    });
 
     function collect() {
       return {
-        delivery_method: selected("sp_delivery"),
-        payment_method: selected("sp_pay"),
+        delivery_method: selected("sp_delivery") || "locker",
+        payment_method: selected("sp_pay") || "bonifico",
         phone: $("sp-phone").value.trim(),
         email: $("sp-email").value.trim(),
-        locker_name: $("sp-locker").value.trim(),
+        locker_name: locker && selected("sp_delivery") !== "hand" ? locker.label : "",
         address: joinAddress(),
         street: $("sp-street").value.trim(),
         civic: $("sp-civic").value.trim(),
@@ -724,16 +800,17 @@
       if (isNew && !b.email) return "Inserisci la tua email.";
       if (b.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(b.email)) return "Controlla l'email.";
       if ((b.phone.match(/\d/g) || []).length < 6) return "Inserisci il tuo numero di telefono.";
-      if (!b.delivery_method) return "Scegli come ricevere le magliette.";
-      if (b.delivery_method !== "hand") {
-        if (b.delivery_method === "locker" && !b.locker_name) return "Scrivi il nome del locker o punto di ritiro.";
-        if (!b.street) return "Inserisci la via o piazza.";
-        if (!b.civic) return "Inserisci il numero civico.";
-        if (!/^\d{5}$/.test(b.zip)) return "Il CAP deve avere 5 cifre.";
-        if (!b.city) return "Inserisci la città.";
-        if (!b.province) return "Scegli la provincia.";
+      if (b.delivery_method === "hand") {
+        if (b.payment_method !== "contanti" && b.payment_method !== "bonifico") return "Scegli come pagare.";
+        return "";
       }
-      if (!b.payment_method) return "Scegli come pagare.";
+      if (b.payment_method !== "bonifico") return "Con il locker si paga con bonifico.";
+      if (!b.street) return "Inserisci la via o piazza.";
+      if (!/^(\d+[A-Za-z]?(\/\w+)?|snc)$/i.test(b.civic)) return "Inserisci il numero civico (es. 12, 12B o 12/3).";
+      if (!/^\d{5}$/.test(b.zip)) return "Il CAP deve avere 5 cifre.";
+      if (!b.city) return "Inserisci la città.";
+      if (!b.province) return "Scegli la provincia.";
+      if (!b.locker_name) return "Scegli il locker InPost dove ritirare le magliette.";
       return "";
     }
 
@@ -751,6 +828,24 @@
       });
     }
 
+    function fakeResult(b) {
+      var ship = shippingFor(b.delivery_method), total = Math.max(0, subtotal() + ship - discountAmount());
+      var c = (data && data.customer) || {};
+      var first = b.first_name || c.first_name || "", last = b.last_name || c.last_name || "";
+      return {
+        customer: { first_name: first, last_name: last, phone: b.phone, email: b.email },
+        delivery: { method: b.delivery_method, locker_name: b.delivery_method === "locker" ? b.locker_name : "",
+                    address: b.address, zip: b.zip, city: b.city, province: b.province, notes: b.notes },
+        payment_method: b.payment_method,
+        causale: "TAVOLARA WEAR - " + (first + " " + last).toUpperCase() + " - PROVA",
+        orders: [{ total_amount: total, payment_status: "da_pagare", items: [] }],
+        config: Object.assign({}, (data && data.config) || {}, {
+          bank_holder: "Tavolara Wear (esempio)", bank_iban: "IT00X0000000000000000000000",
+          bank_name: "Modalità prova: IBAN finto, nell'ordine vero vedi quello reale"
+        })
+      };
+    }
+
     $("sp-submit").addEventListener("click", function () {
       var b = isNew ? collectNew() : collect();
       var err = validate(b);
@@ -758,6 +853,7 @@
       $("sp-err").textContent = err;
       show("sp-err", !!err);
       if (err) return;
+      if (isTest) { testData = data; data = fakeResult(b); lastSubmit = b; showThanks(); return; }
       var btn = $("sp-submit");
       btn.disabled = true; btn.textContent = "Invio…";
       send(b).then(function (res) {
@@ -776,7 +872,9 @@
       }).then(function () { btn.disabled = false; btn.textContent = "Conferma"; });
     });
 
+    var testData = null;
     $("sp-claim").addEventListener("click", function () {
+      if (isTest) { data.payment_status = "in_attesa"; showThanks(); return; }
       var btn = $("sp-claim");
       var b = Object.assign({}, lastSubmit || collect(), { paid_claim: true });
       btn.disabled = true;
@@ -786,6 +884,7 @@
     });
 
     $("sp-edit").addEventListener("click", function () {
+      if (isTest) { data = testData; show("sp-thanks", false); show("sp-form", true); refresh(); return; }
       $("sp-eyebrow").textContent = "Il tuo ordine";
       $("sp-title").innerHTML = 'Ciao <span id="sp-name"></span>!';
       $("sp-subtitle").textContent = "Puoi correggere i dati e salvarli di nuovo.";
@@ -819,6 +918,7 @@
       });
     });
 
+    show("sp-test", isTest);
     if (isNew) {
       $("sp-loading").textContent = "Carico il modulo…";
       fetch("/api/ordine-universale").then(function (r) {

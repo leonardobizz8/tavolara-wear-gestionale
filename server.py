@@ -21,6 +21,7 @@ import financial
 import excel_sync
 import supabase_rest as sb
 import google_sheet_sync
+import inpost
 
 PORT = 8080
 STATIC_DIR = os.path.join(os.path.dirname(__file__), "public") if os.path.isdir(os.path.join(os.path.dirname(__file__), "public")) else os.path.join(os.path.dirname(__file__), "static")
@@ -112,6 +113,32 @@ def is_admin_authenticated(handler):
         return False
 
 # Server Request Handler
+
+def _locker_only(handler, payload):
+    """Consegne ammesse: locker InPost (bonifico, con indirizzo completo del cliente) o a mano (contanti o bonifico)."""
+    method, pay = payload.get("delivery_method"), payload.get("payment_method")
+    if method == "hand":
+        if pay not in ("contanti", "bonifico"):
+            send_error_json(handler, "Scegli come pagare.")
+            return False
+        return True
+    if method != "locker":
+        send_error_json(handler, "Scegli tra locker InPost e consegna a mano.")
+        return False
+    if pay != "bonifico":
+        send_error_json(handler, "Con il locker InPost si paga con bonifico.")
+        return False
+    if not str(payload.get("locker_name") or "").strip():
+        send_error_json(handler, "Scegli il locker InPost dove ritirare le magliette.")
+        return False
+    if not re.search(r"\S\s+(\d+\w*(/\w+)?|snc)$", str(payload.get("address") or "").strip(), re.I):
+        send_error_json(handler, "Inserisci via e numero civico.")
+        return False
+    if not re.fullmatch(r"\d{5}", str(payload.get("zip") or "").strip()):
+        send_error_json(handler, "Il CAP deve avere 5 cifre.")
+        return False
+    return True
+
 class TavolaraHandler(http.server.SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=STATIC_DIR, **kwargs)
@@ -148,6 +175,17 @@ class TavolaraHandler(http.server.SimpleHTTPRequestHandler):
                 send_json(self, {"variants": sb.public_variants()})
             except sb.SupabaseError as e:
                 send_error_json(self, e.args[0], status=502)
+            return
+
+        # Locker InPost più vicini all'indirizzo del cliente
+        if path == "/api/inpost/lockers":
+            g = lambda k: (query.get(k) or [""])[0]
+            try:
+                send_json(self, inpost.find_lockers(g("street"), g("civic"), g("zip"), g("city")))
+            except inpost.InPostError as e:
+                send_error_json(self, str(e), status=400)
+            except Exception:
+                send_error_json(self, "Non riesco a cercare i locker in questo momento, riprova.", status=502)
             return
 
         # Modulo universale: prezzi e varianti per scegliere le magliette
@@ -644,6 +682,8 @@ class TavolaraHandler(http.server.SimpleHTTPRequestHandler):
             fields = ("first_name", "last_name", "delivery_method", "payment_method", "phone", "email",
                       "address", "zip", "city", "province", "locker_name", "notes", "discount_code")
             payload = {k: data.get(k) for k in fields if k in data}
+            if not _locker_only(self, payload):
+                return
             payload["items"] = [
                 {"color_code": i.get("color_code"), "size": i.get("size"), "quantity": i.get("quantity")}
                 for i in (data.get("items") or []) if isinstance(i, dict)
@@ -665,6 +705,8 @@ class TavolaraHandler(http.server.SimpleHTTPRequestHandler):
             fields = ("delivery_method", "payment_method", "paid_claim", "phone", "email",
                       "address", "zip", "city", "province", "locker_name", "notes")
             payload = {k: data.get(k) for k in fields if k in data}
+            if not _locker_only(self, payload):
+                return
             try:
                 summary = sb.rpc("submit_customer_shipping", {"p_token": token, "p_data": payload})
             except sb.SupabaseError as e:

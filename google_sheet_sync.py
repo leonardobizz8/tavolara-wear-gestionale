@@ -48,7 +48,7 @@ def is_configured():
     return bool(vals["GOOGLE_SHEET_WEBHOOK_URL"].startswith("https://script.google.com/") and vals["GOOGLE_SHEET_WEBHOOK_SECRET"])
 
 
-_METHOD_LABEL = {"home": "Casa", "locker": "Locker / punto di ritiro", "hand": "A mano"}
+_METHOD_LABEL = {"home": "Casa", "locker": "Locker InPost", "hand": "A mano"}
 _PAY_LABEL = {"bonifico": "Bonifico", "contanti": "Contanti"}
 
 
