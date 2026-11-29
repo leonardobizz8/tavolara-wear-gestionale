@@ -390,6 +390,24 @@
       return data;
     },
 
+    // Ordini raggruppati: groupName = nome del gruppo (spedizione unica), null = togli dal gruppo.
+    async setOrdersShippingGroup(orderIds, groupName) {
+      await this.init();
+      if (!this.isConfigured()) return null;
+      const ids = (orderIds || []).map(Number).filter(Boolean);
+      if (!ids.length) return [];
+      const name = groupName ? String(groupName).trim() : null;
+
+      const { data, error } = await this.client
+        .from("orders")
+        .update({ shipping_group: name || null, updated_at: new Date().toISOString() })
+        .in("id", ids)
+        .select("id, shipping_group");
+
+      if (error) throw error;
+      return data;
+    },
+
     // -------------------------------------------------------------------------
     // ADMIN: ATTIVO (TRANSAZIONI / INCASSI EFFETTIVI)
     // -------------------------------------------------------------------------

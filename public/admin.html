@@ -20,7 +20,7 @@
   
   <!-- Claude Editorial Typography Fonts (Newsreader Serif + Plus Jakarta Sans) -->
   
-  <link rel="stylesheet" href="/css/admin.css?v=23.0">
+  <link rel="stylesheet" href="/css/admin.css?v=24.0">
   
   <!-- Local self-contained Chart.js -->
   <script src="/js/chart.umd.min.js"></script>
@@ -843,7 +843,7 @@
                     <div class="color-metric-bar">
                       <div class="color-metric-bar-fill" id="ins-navy-bar" style="width: 0%; background: #7DB4FF;"></div>
                     </div>
-                    <div style="display: flex; justify-content: space-between; font-size: 11.5px; color: var(--text-muted); margin-top: 4px;">
+                    <div class="color-metric-foot">
                       <span>Percentuale vendite</span>
                       <strong id="ins-navy-pct">0.0%</strong>
                     </div>
@@ -863,7 +863,7 @@
                     <div class="color-metric-bar">
                       <div class="color-metric-bar-fill" id="ins-white-bar" style="width: 0%; background: #AAB3BF;"></div>
                     </div>
-                    <div style="display: flex; justify-content: space-between; font-size: 11.5px; color: var(--text-muted); margin-top: 4px;">
+                    <div class="color-metric-foot">
                       <span>Percentuale vendite</span>
                       <strong id="ins-white-pct">0.0%</strong>
                     </div>
@@ -888,24 +888,24 @@
 
             <!-- Best / Least Seller Pills -->
             <div class="size-highlight-grid">
-              <div class="glass-card size-highlight-card">
-                <div class="size-highlight-badge best">
+              <div class="glass-card size-highlight-card best">
+                <div class="size-highlight-badge">
                   <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="7"/><polyline points="8.21 13.89 7 23 12 20 17 23 15.79 13.88"/></svg>
                 </div>
                 <div>
-                  <span style="font-size: 11.5px; font-weight: 600; color: var(--brand-ice); text-transform: uppercase;">Taglia Più Venduta</span>
-                  <div style="font-size: 20px; font-weight: 700; color: var(--brand-navy);" id="ins-best-seller">—</div>
+                  <span class="size-highlight-label">Taglia più venduta</span>
+                  <div class="size-highlight-value" id="ins-best-seller">—</div>
                   <span style="font-size: 12px; color: var(--text-muted);" id="ins-best-seller-sub">0 magliette</span>
                 </div>
               </div>
 
-              <div class="glass-card size-highlight-card">
-                <div class="size-highlight-badge least">
+              <div class="glass-card size-highlight-card least">
+                <div class="size-highlight-badge">
                   <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
                 </div>
                 <div>
-                  <span style="font-size: 11.5px; font-weight: 600; color: var(--text-muted); text-transform: uppercase;">Taglia Meno Venduta</span>
-                  <div style="font-size: 20px; font-weight: 700; color: var(--text-main);" id="ins-least-seller">—</div>
+                  <span class="size-highlight-label">Taglia meno venduta</span>
+                  <div class="size-highlight-value" id="ins-least-seller">—</div>
                   <span style="font-size: 12px; color: var(--text-muted);" id="ins-least-seller-sub">0 magliette</span>
                 </div>
               </div>
@@ -1069,9 +1069,13 @@
                 <button type="button" class="segment-item" data-status="Ordine da pagare">Da pagare</button>
                 <button type="button" class="segment-item" data-status="Ordine pagato">Pagati</button>
                 <button type="button" class="segment-item" data-status="Spedito / Consegnato">Spediti</button>
+                <button type="button" class="segment-item" data-status="__grouped">📦 Raggruppati</button>
               </div>
 
               <div class="table-actions">
+                <button type="button" class="apple-btn apple-btn-primary apple-btn-sm" id="btn-group-orders" title="Unisci più ordini in un'unica spedizione">
+                  📦 Raggruppa
+                </button>
                 <button type="button" class="apple-btn apple-btn-secondary apple-btn-sm" id="btn-export-orders-csv">
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
                   Esporta Ordini CSV
@@ -1079,7 +1083,9 @@
               </div>
             </div>
 
-            <div class="apple-table-wrapper">
+            <div id="orders-groups-view" class="order-groups" hidden></div>
+
+            <div class="apple-table-wrapper" id="orders-table-wrapper">
               <table class="apple-table mobile-card-table orders-cards">
                 <thead>
                   <tr>
@@ -1616,8 +1622,8 @@
 
   <!-- Supabase JS Client Integration -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-  <script src="/js/supabaseClient.js?v=4.0"></script>
+  <script src="/js/supabaseClient.js?v=4.1"></script>
   <!-- App Logic -->
-  <script src="/js/admin.js?v=22.0"></script>
+  <script src="/js/admin.js?v=23.0"></script>
 </body>
 </html>

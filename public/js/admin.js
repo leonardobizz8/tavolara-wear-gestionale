@@ -2724,6 +2724,17 @@ function renderOrdersTable(orders) {
   if (!tbody) return;
   tbody.innerHTML = "";
 
+  // Scheda "Raggruppati": al posto della tabella mostra i gruppi di spedizione
+  const grouped = state.ordersStatusFilter === "__grouped";
+  const groupsView = document.getElementById("orders-groups-view");
+  const tableWrap = document.getElementById("orders-table-wrapper");
+  if (groupsView) groupsView.hidden = !grouped;
+  if (tableWrap) tableWrap.hidden = grouped;
+  if (grouped) {
+    renderOrderGroups(orders);
+    return;
+  }
+
   // Filter by search & status
   const q = state.ordersSearchQuery.toLowerCase();
   const filtered = orders.filter(o => {
@@ -2758,15 +2769,16 @@ function renderOrdersTable(orders) {
     const customerDisplayName = (o.customer_name || `${o.customer_first_name || ''} ${o.customer_last_name || ''}`.trim()) || "Cliente";
 
     tr.innerHTML = `
-      <td class="fw-bold">#${escapeHtml((o.order_number || "").replace(/^#/, ""))}</td>
-      <td>${formatDate(o.created_at ? o.created_at.substring(0, 10) : "")}</td>
+      <td class="fw-bold order-num-cell">#${escapeHtml((o.order_number || "").replace(/^#/, ""))}</td>
+      <td class="nowrap-cell">${formatDate(o.created_at ? o.created_at.substring(0, 10) : "")}</td>
       <td>
         <div style="font-weight: 600;">${escapeHtml(customerDisplayName)}</div>
         <div style="font-size: 11.5px; color: var(--text-muted);">${escapeHtml(o.customer_email || "")}</div>
+        ${o.shipping_group ? `<button type="button" class="group-badge" data-group="${escapeHtml(o.shipping_group)}" title="Spedizione unita: apri il gruppo">📦 ${escapeHtml(o.shipping_group)}</button>` : ""}
       </td>
       <td><span style="font-size: 12.5px;">${escapeHtml(itemsSummary)}</span></td>
-      <td>${renderOrderDelivery(o)}</td>
-      <td style="text-align: right;" class="fw-bold">${formatEuro(o.total_amount)}</td>
+      <td class="order-delivery-cell">${renderOrderDelivery(o)}</td>
+      <td style="text-align: right;" class="fw-bold nowrap-cell">${formatEuro(o.total_amount)}</td>
       <td>
         <select class="apple-input order-status-select" data-id="${o.id}" style="padding: 4px 8px; font-size: 12px; width: auto;">
           ${[
@@ -2780,7 +2792,7 @@ function renderOrdersTable(orders) {
           ].map(st => `<option value="${st}" ${o.status === st ? "selected" : ""}>${st}</option>`).join("")}
         </select>
       </td>
-      <td style="text-align: center; white-space: nowrap;">
+      <td class="order-actions-cell">
         ${o.order_token && o.payment_status !== "pagato" ? `
         <button type="button" class="apple-btn apple-btn-primary apple-btn-sm btn-send-shipping-link" data-id="${o.id}" title="Manda al cliente il link per indirizzo e pagamento">
           📨 Invia link
@@ -2850,6 +2862,288 @@ function renderOrdersTable(orders) {
       if (o) openShippingLinkDialog(o);
     });
   });
+
+  // Badge 📦 → apre la scheda Raggruppati
+  tbody.querySelectorAll(".group-badge").forEach(btn => {
+    btn.addEventListener("click", () => showOrdersTab("__grouped"));
+  });
+}
+
+// ---------------------------------------------------------------------------
+// 10B. ORDINI RAGGRUPPATI (più ordini in un'unica spedizione)
+// ---------------------------------------------------------------------------
+const ORDER_STATUSES = [
+  "Ordine ricevuto",
+  "Ordine confermato",
+  "Ordine da pagare",
+  "Ordine pagato",
+  "In preparazione",
+  "Spedito / Consegnato",
+  "Annullato"
+];
+
+function showOrdersTab(status) {
+  state.ordersStatusFilter = status;
+  document.querySelectorAll("#orders-status-filter .segment-item").forEach(b => {
+    b.classList.toggle("active", b.dataset.status === status);
+  });
+  renderOrdersTable(state.orders);
+}
+
+function orderCustomerName(o) {
+  return (o.customer_name || `${o.customer_first_name || ""} ${o.customer_last_name || ""}`.trim()) || "Cliente";
+}
+
+function orderShirtCount(o) {
+  return (o.items || []).reduce((s, i) => s + (Number(i.quantity) || 0), 0);
+}
+
+function orderItemsShort(o) {
+  return (o.items || []).map(i => `${i.quantity}x ${i.color_name || i.color || ""} ${i.size || ""}`.trim()).join(", ") || "T-shirt";
+}
+
+function existingShippingGroups() {
+  return [...new Set(state.orders.map(o => o.shipping_group).filter(Boolean))].sort((a, b) => a.localeCompare(b, "it"));
+}
+
+async function saveShippingGroup(orderIds, groupName) {
+  if (!SB()) {
+    showToast("Raggruppare gli ordini richiede Supabase (accedi al gestionale).", "error");
+    return false;
+  }
+  try {
+    await window.TavolaraSupabase.setOrdersShippingGroup(orderIds, groupName);
+    await loadOrders();
+    return true;
+  } catch (err) {
+    showToast("Errore: " + err.message, "error");
+    return false;
+  }
+}
+
+function renderOrderGroups(orders) {
+  const box = document.getElementById("orders-groups-view");
+  if (!box) return;
+
+  const q = state.ordersSearchQuery.toLowerCase();
+  const groups = new Map();
+  orders.forEach(o => {
+    if (!o.shipping_group) return;
+    if (!groups.has(o.shipping_group)) groups.set(o.shipping_group, []);
+    groups.get(o.shipping_group).push(o);
+  });
+
+  let entries = [...groups.entries()];
+  if (q) {
+    entries = entries.filter(([name, list]) =>
+      name.toLowerCase().includes(q) ||
+      list.some(o => orderCustomerName(o).toLowerCase().includes(q) || (o.order_number || "").toLowerCase().includes(q)));
+  }
+  // Gruppi ancora da spedire prima, poi per nome
+  const allShipped = list => list.every(o => o.status === "Spedito / Consegnato" || o.status === "Annullato");
+  entries.sort((a, b) => (allShipped(a[1]) - allShipped(b[1])) || a[0].localeCompare(b[0], "it"));
+
+  if (!entries.length) {
+    box.innerHTML = `
+      <div class="group-empty">
+        <div style="font-size: 30px;">📦</div>
+        <strong>${q ? "Nessun gruppo trovato." : "Nessuna spedizione unita per ora."}</strong>
+        <span>Premi <b>Raggruppa</b>, scrivi il nome della persona che riceve il pacco e scegli gli ordini da spedire insieme.</span>
+      </div>`;
+    return;
+  }
+
+  box.innerHTML = entries.map(([name, list]) => {
+    const active = list.filter(o => o.status !== "Annullato");
+    const shirts = active.reduce((s, o) => s + orderShirtCount(o), 0);
+    const total = active.reduce((s, o) => s + (Number(o.total_amount) || 0), 0);
+    const shipPaid = active.reduce((s, o) => s + (Number(o.shipping_cost) || 0), 0);
+    const paid = active.filter(o => o.payment_status === "pagato" || o.status === "Ordine pagato" || o.status === "Spedito / Consegnato").length;
+    const dest = active.find(o => o.customer_confirmed_at && (o.locker_name || o.delivery_address));
+    const destText = dest
+      ? [DELIVERY_LABELS[dest.delivery_method] || "", dest.locker_name || [dest.delivery_address, dest.delivery_city].filter(Boolean).join(", ")].filter(Boolean).join(" · ")
+      : "Indirizzo non ancora scelto";
+    const done = allShipped(list);
+
+    return `
+      <article class="group-card${done ? " is-done" : ""}" data-group="${escapeHtml(name)}">
+        <header class="group-head">
+          <div>
+            <h3 class="group-title">📦 ${escapeHtml(name)}${done ? ' <span class="group-pill good">Spedito</span>' : ""}</h3>
+            <div class="group-meta">${active.length} ordini · ${shirts} magliette · ${formatEuro(total)} · pagati ${paid}/${active.length}</div>
+            <div class="group-meta">Spedizione pagata dai clienti: <strong>${formatEuro(shipPaid)}</strong> · ${escapeHtml(destText)}</div>
+          </div>
+          <div class="group-actions">
+            <select class="apple-input group-status-select" title="Cambia lo stato di tutti gli ordini del gruppo">
+              <option value="">Stato di tutti…</option>
+              ${ORDER_STATUSES.filter(s => s !== "Annullato").map(s => `<option value="${s}">${s}</option>`).join("")}
+            </select>
+            <button type="button" class="apple-btn apple-btn-secondary apple-btn-sm" data-act="add">+ Aggiungi ordini</button>
+            <button type="button" class="apple-btn apple-btn-secondary apple-btn-sm" data-act="rename">Rinomina</button>
+            <button type="button" class="apple-btn apple-btn-secondary apple-btn-sm" data-act="ungroup">Sciogli</button>
+          </div>
+        </header>
+        <ul class="group-orders">
+          ${list.map(o => `
+            <li class="${o.status === "Annullato" ? "is-cancelled" : ""}">
+              <span class="fw-bold">#${escapeHtml((o.order_number || "").replace(/^#/, ""))}</span>
+              <span class="group-cust">${escapeHtml(orderCustomerName(o))}</span>
+              <span class="group-items">${escapeHtml(orderItemsShort(o))}</span>
+              <span class="group-status">${escapeHtml(o.status || "")}</span>
+              <span class="fw-bold nowrap-cell">${formatEuro(o.total_amount)}</span>
+              <button type="button" class="group-remove" data-id="${o.id}" title="Togli dal gruppo">✕</button>
+            </li>`).join("")}
+        </ul>
+      </article>`;
+  }).join("");
+
+  box.querySelectorAll(".group-card").forEach(card => {
+    const name = card.dataset.group;
+    const ids = orders.filter(o => o.shipping_group === name).map(o => o.id);
+
+    card.querySelector('[data-act="add"]').onclick = () => openGroupOrdersDialog(name);
+    card.querySelector('[data-act="ungroup"]').onclick = async () => {
+      if (!confirm(`Sciogliere il gruppo "${name}"? Gli ordini restano, tornano solo spedizioni separate.`)) return;
+      if (await saveShippingGroup(ids, null)) showToast(`Gruppo "${name}" sciolto`);
+    };
+    card.querySelector('[data-act="rename"]').onclick = async () => {
+      const next = (prompt("Nuovo nome del gruppo:", name) || "").trim();
+      if (!next || next === name) return;
+      if (await saveShippingGroup(ids, next)) showToast(`Gruppo rinominato in "${next}"`);
+    };
+    card.querySelectorAll(".group-remove").forEach(btn => {
+      btn.onclick = async () => {
+        if (await saveShippingGroup([btn.dataset.id], null)) showToast("Ordine tolto dal gruppo");
+      };
+    });
+    card.querySelector(".group-status-select").onchange = async (e) => {
+      const newStatus = e.target.value;
+      if (!newStatus) return;
+      const targets = orders.filter(o => o.shipping_group === name && o.status !== "Annullato" && o.status !== newStatus);
+      if (!targets.length) { e.target.value = ""; return; }
+      if (!confirm(`Segnare ${targets.length} ordini del gruppo "${name}" come "${newStatus}"?`)) { e.target.value = ""; return; }
+      try {
+        for (const o of targets) await window.TavolaraSupabase.updateOrderStatus(o.id, newStatus);
+        showToast(`${targets.length} ordini aggiornati a "${newStatus}"`);
+        await loadOrders();
+        await loadOverview();
+        await loadIncomes();
+        await loadSociProfit();
+      } catch (err) {
+        showToast(err.message, "error");
+        await loadOrders();
+      }
+    };
+  });
+}
+
+function openGroupOrdersDialog(presetName = "") {
+  let dlg = document.getElementById("group-orders-dialog");
+  if (!dlg) {
+    dlg = document.createElement("dialog");
+    dlg.id = "group-orders-dialog";
+    dlg.className = "group-dialog";
+    document.body.appendChild(dlg);
+  }
+
+  const groups = existingShippingGroups();
+  const candidates = state.orders
+    .filter(o => o.status !== "Annullato")
+    .sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0));
+  const selected = new Set(candidates.filter(o => presetName && o.shipping_group === presetName).map(o => String(o.id)));
+
+  dlg.innerHTML = `
+    <h3 style="margin: 0 0 4px; font-size: 18px;">📦 Raggruppa ordini</h3>
+    <p class="group-dialog-hint">Scrivi il nome della persona che riceve il pacco e spunta gli ordini da spedire insieme.</p>
+    <label class="form-label" for="group-name-input">Nome del gruppo</label>
+    <input id="group-name-input" class="apple-input" list="group-name-list" placeholder="es. Marco Roma" value="${escapeHtml(presetName)}" autocomplete="off">
+    <datalist id="group-name-list">${groups.map(g => `<option value="${escapeHtml(g)}"></option>`).join("")}</datalist>
+    <input id="group-search-input" class="apple-input" type="search" placeholder="Cerca cliente o numero ordine…" style="margin-top: 12px;">
+    <ul class="group-pick-list"></ul>
+    <div class="group-dialog-actions">
+      <button type="button" class="apple-btn apple-btn-secondary" data-act="close">Annulla</button>
+      <button type="button" class="apple-btn apple-btn-primary" data-act="save">Raggruppa</button>
+    </div>`;
+
+  const list = dlg.querySelector(".group-pick-list");
+  const nameInput = dlg.querySelector("#group-name-input");
+  const searchInput = dlg.querySelector("#group-search-input");
+  const saveBtn = dlg.querySelector('[data-act="save"]');
+
+  const refreshSave = () => {
+    const n = selected.size;
+    saveBtn.textContent = n ? `Raggruppa ${n} ordin${n === 1 ? "e" : "i"}` : "Raggruppa";
+    saveBtn.disabled = !n || !nameInput.value.trim();
+  };
+
+  const drawList = () => {
+    const q = searchInput.value.trim().toLowerCase();
+    const rows = candidates.filter(o => !q ||
+      orderCustomerName(o).toLowerCase().includes(q) ||
+      (o.order_number || "").toLowerCase().includes(q) ||
+      (o.customer_email || "").toLowerCase().includes(q) ||
+      (o.shipping_group || "").toLowerCase().includes(q));
+    list.innerHTML = rows.length ? rows.map(o => {
+      const id = String(o.id);
+      const other = o.shipping_group && o.shipping_group !== nameInput.value.trim();
+      return `
+        <li>
+          <label>
+            <input type="checkbox" value="${id}" ${selected.has(id) ? "checked" : ""}>
+            <span class="pick-main">
+              <strong>${escapeHtml(orderCustomerName(o))}</strong>
+              <span>#${escapeHtml((o.order_number || "").replace(/^#/, ""))} · ${escapeHtml(orderItemsShort(o))} · ${escapeHtml(DELIVERY_LABELS[o.delivery_method] || "")}</span>
+              ${other ? `<span class="pick-warn">ora in 📦 ${escapeHtml(o.shipping_group)}: verrà spostato</span>` : ""}
+            </span>
+            <span class="pick-status">${escapeHtml(o.status || "")}</span>
+          </label>
+        </li>`;
+    }).join("") : `<li class="pick-empty">Nessun ordine trovato.</li>`;
+    list.querySelectorAll("input[type=checkbox]").forEach(cb => {
+      cb.onchange = () => { cb.checked ? selected.add(cb.value) : selected.delete(cb.value); refreshSave(); };
+    });
+  };
+
+  // Nome di un gruppo esistente → i suoi ordini compaiono già spuntati (si modifica quel gruppo)
+  let editing = presetName;
+  searchInput.oninput = drawList;
+  nameInput.oninput = () => {
+    const name = nameInput.value.trim();
+    if (editing && editing !== name) {
+      candidates.filter(o => o.shipping_group === editing).forEach(o => selected.delete(String(o.id)));
+      editing = "";
+    }
+    if (!editing && groups.includes(name)) {
+      editing = name;
+      candidates.filter(o => o.shipping_group === name).forEach(o => selected.add(String(o.id)));
+    }
+    drawList();
+    refreshSave();
+  };
+  dlg.querySelector('[data-act="close"]').onclick = () => dlg.close();
+  saveBtn.onclick = async () => {
+    const name = nameInput.value.trim();
+    if (!name || !selected.size) return;
+    saveBtn.disabled = true;
+    const ok = await saveShippingGroup([...selected], name);
+    if (ok) {
+      // Modifica di un gruppo esistente: gli ordini deselezionati escono dal gruppo
+      if (editing && editing === name) {
+        const removed = candidates.filter(o => o.shipping_group === name && !selected.has(String(o.id))).map(o => o.id);
+        if (removed.length) await saveShippingGroup(removed, null);
+      }
+      dlg.close();
+      showToast(`Gruppo "${name}": ${selected.size} ordini in un'unica spedizione`);
+      showOrdersTab("__grouped");
+    } else {
+      saveBtn.disabled = false;
+    }
+  };
+
+  drawList();
+  refreshSave();
+  dlg.showModal();
+  (presetName ? searchInput : nameInput).focus();
 }
 
 const DELIVERY_LABELS = { home: "Casa", locker: "Locker", hand: "A mano" };
@@ -2857,16 +3151,16 @@ const DELIVERY_LABELS = { home: "Casa", locker: "Locker", hand: "A mano" };
 function renderOrderDelivery(o) {
   const label = DELIVERY_LABELS[o.delivery_method] || o.delivery_method || "";
   if (!o.customer_confirmed_at) {
-    return `<span style="font-size: 12.5px; color: var(--text-muted);">${escapeHtml(label)} · in attesa del cliente</span>`;
+    return `<div class="delivery-line muted">${escapeHtml(label)}</div><div class="delivery-sub">in attesa del cliente</div>`;
   }
   const addr = [o.locker_name, o.delivery_address, [o.delivery_zip, o.delivery_city].filter(Boolean).join(" "), o.delivery_province]
     .filter(Boolean).join(", ");
   const pay = o.payment_method === "contanti" ? "Contanti" : "Bonifico";
   const claimed = o.payment_status === "in_attesa" ? " · <strong>dice di aver pagato</strong>" : "";
   return `
-    <div style="font-size: 12.5px; font-weight: 600;">✓ ${escapeHtml(label)} · ${pay}${claimed}</div>
-    ${addr ? `<div style="font-size: 11.5px; color: var(--text-muted);">${escapeHtml(addr)}</div>` : ""}
-    ${o.customer_phone ? `<div style="font-size: 11.5px; color: var(--text-muted);">${escapeHtml(o.customer_phone)}</div>` : ""}`;
+    <div class="delivery-line">✓ ${escapeHtml(label)} · ${pay}${claimed}</div>
+    ${addr ? `<div class="delivery-sub delivery-addr" title="${escapeHtml(addr)}">${escapeHtml(addr)}</div>` : ""}
+    ${o.customer_phone ? `<div class="delivery-sub">${escapeHtml(o.customer_phone)}</div>` : ""}`;
 }
 
 // Indirizzo pubblico del modulo spedizione (sottodominio del sito).
@@ -3738,6 +4032,10 @@ document.addEventListener("DOMContentLoaded", () => {
 
   document.getElementById("btn-export-orders-csv")?.addEventListener("click", () => {
     exportCsv("orders");
+  });
+
+  document.getElementById("btn-group-orders")?.addEventListener("click", () => {
+    openGroupOrdersDialog();
   });
 
   // 10B. Partner Profit Sharing (Utile Soci) Listeners
