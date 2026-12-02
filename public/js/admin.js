@@ -2797,6 +2797,10 @@ function renderOrdersTable(orders) {
         <button type="button" class="apple-btn apple-btn-primary apple-btn-sm btn-send-shipping-link" data-id="${o.id}" title="Manda al cliente il link per indirizzo e pagamento">
           📨 Invia link
         </button>` : ""}
+        ${isPaid(o) && !isCancelled(o) ? `
+        <button type="button" class="apple-btn apple-btn-primary apple-btn-sm btn-notify-shipped" data-id="${o.id}" title="Manda al cliente il messaggio di spedizione con tracking e QR">
+          🚚 Avvisa spedizione
+        </button>` : ""}
         <button type="button" class="apple-btn apple-btn-secondary apple-btn-sm btn-quick-sync-order" data-id="${o.id}" title="Sincronizza nell'Attivo">
           ⚡ Sincronizza
         </button>
@@ -2860,6 +2864,14 @@ function renderOrdersTable(orders) {
     btn.addEventListener("click", () => {
       const o = orders.find(x => String(x.id) === btn.dataset.id);
       if (o) openShippingLinkDialog(o);
+    });
+  });
+
+  // Messaggio "pacco spedito" con tracking e QR locker
+  tbody.querySelectorAll(".btn-notify-shipped").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const o = orders.find(x => String(x.id) === btn.dataset.id);
+      if (o) openShippedMessageDialog([o]);
     });
   });
 
@@ -2978,6 +2990,7 @@ function renderOrderGroups(orders) {
               <option value="">Stato di tutti…</option>
               ${ORDER_STATUSES.filter(s => s !== "Annullato").map(s => `<option value="${s}">${s}</option>`).join("")}
             </select>
+            <button type="button" class="apple-btn apple-btn-primary apple-btn-sm" data-act="notify">🚚 Avvisa spedizione</button>
             <button type="button" class="apple-btn apple-btn-secondary apple-btn-sm" data-act="add">+ Aggiungi ordini</button>
             <button type="button" class="apple-btn apple-btn-secondary apple-btn-sm" data-act="rename">Rinomina</button>
             <button type="button" class="apple-btn apple-btn-secondary apple-btn-sm" data-act="ungroup">Sciogli</button>
@@ -3002,6 +3015,8 @@ function renderOrderGroups(orders) {
     const ids = orders.filter(o => o.shipping_group === name).map(o => o.id);
 
     card.querySelector('[data-act="add"]').onclick = () => openGroupOrdersDialog(name);
+    card.querySelector('[data-act="notify"]').onclick = () =>
+      openShippedMessageDialog(orders.filter(o => o.shipping_group === name && o.status !== "Annullato"));
     card.querySelector('[data-act="ungroup"]').onclick = async () => {
       if (!confirm(`Sciogliere il gruppo "${name}"? Gli ordini restano, tornano solo spedizioni separate.`)) return;
       if (await saveShippingGroup(ids, null)) showToast(`Gruppo "${name}" sciolto`);
@@ -3213,6 +3228,106 @@ function openShippingLinkDialog(o) {
   dlg.querySelector('[data-act="copy-link"]').onclick = () => copy(link, "Link");
   dlg.querySelector('[data-act="close"]').onclick = () => dlg.close();
   dlg.showModal();
+}
+
+function waPhoneFor(o) {
+  const phone = (o.customer_phone || "").replace(/[^\d]/g, "");
+  return phone ? (phone.length === 10 && phone.startsWith("3") ? "39" + phone : phone) : "";
+}
+
+function shippingDestinationText(o) {
+  if (!o) return "";
+  if (o.delivery_method === "locker" && o.locker_name) {
+    const where = [o.delivery_address, [o.delivery_zip, o.delivery_city].filter(Boolean).join(" ")].filter(Boolean).join(", ");
+    return `Locker InPost ${o.locker_name}${where ? " (" + where + ")" : ""}`;
+  }
+  return [o.delivery_address, [o.delivery_zip, o.delivery_city].filter(Boolean).join(" "), o.delivery_province]
+    .filter(Boolean).join(", ");
+}
+
+// Messaggio "il tuo pacco è stato spedito" per uno o più ordini (spedizione unita).
+function openShippedMessageDialog(list) {
+  if (!list || !list.length) return;
+  const main = list.find(o => o.customer_confirmed_at && (o.locker_name || o.delivery_address)) || list[0];
+  const name = (main.customer_first_name || "").trim();
+  const isLocker = main.delivery_method === "locker";
+
+  let dlg = document.getElementById("shipped-msg-dialog");
+  if (!dlg) {
+    dlg = document.createElement("dialog");
+    dlg.id = "shipped-msg-dialog";
+    dlg.style.cssText = "max-width: 480px; width: calc(100% - 32px); border: 0; border-radius: 18px; padding: 22px; box-shadow: 0 20px 60px rgba(0,0,0,.25);";
+    document.body.appendChild(dlg);
+  }
+  const notShipped = list.filter(o => o.status !== "Spedito / Consegnato");
+  dlg.innerHTML = `
+    <h3 style="margin: 0 0 6px; font-size: 18px;">🚚 Avvisa ${escapeHtml(name || "il cliente")}</h3>
+    <p style="margin: 0 0 14px; font-size: 13px; color: var(--text-muted);">
+      ${list.length > 1 ? `Spedizione unita di ${list.length} ordini. ` : ""}Incolla i link del corriere: il messaggio si aggiorna da solo e puoi ritoccarlo prima di inviarlo.
+    </p>
+    <label style="display: block; font-size: 12.5px; font-weight: 600; margin-bottom: 4px;">Spedito a</label>
+    <input class="apple-input" data-f="dest" style="width: 100%; margin-bottom: 10px;" value="${escapeHtml(shippingDestinationText(main))}" placeholder="Indirizzo o locker">
+    <label style="display: block; font-size: 12.5px; font-weight: 600; margin-bottom: 4px;">Link tracking spedizione</label>
+    <input class="apple-input" data-f="track" type="url" style="width: 100%; margin-bottom: 10px;" placeholder="https://inpost.it/trova-il-tuo-pacco?number=…">
+    <label style="display: block; font-size: 12.5px; font-weight: 600; margin-bottom: 4px;">Link QR per aprire il locker ${isLocker ? "" : '<span style="font-weight: 400; color: var(--text-muted);">(solo se va in un locker)</span>'}</label>
+    <input class="apple-input" data-f="qr" type="url" style="width: 100%; margin-bottom: 12px;" placeholder="https://…">
+    <textarea class="apple-input" data-f="msg" style="width: 100%; min-height: 150px; font-size: 13px; resize: vertical;"></textarea>
+    ${main.customer_phone ? "" : '<p style="margin: 8px 0 0; font-size: 12.5px; color: var(--danger, #c0392b);">Nessun telefono salvato: WhatsApp si aprirà senza destinatario, sceglilo tu.</p>'}
+    <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px;">
+      <a class="apple-btn apple-btn-primary" data-act="wa" target="_blank" rel="noopener" style="flex: 1; text-align: center; text-decoration: none;">Apri WhatsApp</a>
+      <button type="button" class="apple-btn apple-btn-secondary" data-act="copy" style="flex: 1;">Copia messaggio</button>
+    </div>
+    ${notShipped.length ? `<button type="button" class="apple-btn apple-btn-secondary" data-act="mark" style="width: 100%; margin-top: 10px;">✓ Segna ${notShipped.length > 1 ? notShipped.length + " ordini" : "ordine"} come "Spedito / Consegnato"</button>` : ""}
+    <button type="button" class="apple-btn apple-btn-secondary" data-act="close" style="width: 100%; margin-top: 10px;">Chiudi</button>`;
+
+  const f = k => dlg.querySelector(`[data-f="${k}"]`);
+  const wa = dlg.querySelector('[data-act="wa"]');
+  let edited = false;
+  const build = () => {
+    const dest = f("dest").value.trim();
+    const track = f("track").value.trim();
+    const qr = f("qr").value.trim();
+    let m = `Ciao${name ? " " + name : ""}! Il tuo pacco Tavolara Wear è stato spedito 🌊`;
+    if (dest) m += `\n📍 Spedito a: ${dest}`;
+    if (track) m += `\n\n🚚 Da questo link puoi vedere lo stato della spedizione:\n${track}`;
+    if (qr) m += `\n\n🔓 Da questo link trovi il QR per aprire il locker:\n${qr}`;
+    m += `\n\nGrazie per aver scelto Tavolara Wear!`;
+    return m;
+  };
+  const syncWa = () => { wa.href = `https://wa.me/${waPhoneFor(main)}?text=${encodeURIComponent(f("msg").value)}`; };
+  const refresh = () => { if (!edited) f("msg").value = build(); syncWa(); };
+  ["dest", "track", "qr"].forEach(k => f(k).addEventListener("input", refresh));
+  f("msg").addEventListener("input", () => { edited = true; syncWa(); });
+  refresh();
+
+  dlg.querySelector('[data-act="copy"]').onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(f("msg").value);
+      showToast("Messaggio copiato");
+    } catch (_) {
+      showToast("Copia non riuscita: seleziona il testo a mano", "error");
+    }
+  };
+  const markBtn = dlg.querySelector('[data-act="mark"]');
+  if (markBtn) markBtn.onclick = async () => {
+    markBtn.disabled = true;
+    try {
+      for (const o of notShipped) {
+        if (SB()) await window.TavolaraSupabase.updateOrderStatus(o.id, "Spedito / Consegnato");
+        else await apiRequest(`/api/admin/orders/${o.id}/status`, "PATCH", { status: "Spedito / Consegnato" });
+      }
+      showToast(notShipped.length > 1 ? `${notShipped.length} ordini segnati come spediti` : "Ordine segnato come spedito");
+      dlg.close();
+      await loadOrders();
+      await loadOverview();
+    } catch (err) {
+      showToast(err.message, "error");
+      markBtn.disabled = false;
+    }
+  };
+  dlg.querySelector('[data-act="close"]').onclick = () => dlg.close();
+  dlg.showModal();
+  f("track").focus();
 }
 
 // ---------------------------------------------------------------------------
