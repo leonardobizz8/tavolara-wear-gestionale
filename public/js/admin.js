@@ -3272,15 +3272,22 @@ function openShippedMessageDialog(list) {
   dlg.innerHTML = `
     <h3 style="margin: 0 0 6px; font-size: 18px;">🚚 Avvisa ${escapeHtml(name || "il cliente")}</h3>
     <p style="margin: 0 0 14px; font-size: 13px; color: var(--text-muted);">
-      ${list.length > 1 ? `Spedizione unita di ${list.length} ordini. ` : ""}Incolla i link del corriere: il messaggio si aggiorna da solo e puoi ritoccarlo prima di inviarlo.
+      ${list.length > 1 ? `Spedizione unita di ${list.length} ordini. ` : ""}Incolla il numero InPost e allega il QR: il messaggio si aggiorna da solo e puoi ritoccarlo prima di inviarlo.
     </p>
     <label style="display: block; font-size: 12.5px; font-weight: 600; margin-bottom: 4px;">Spedito a</label>
     <input class="apple-input" data-f="dest" style="width: 100%; margin-bottom: 10px;" value="${escapeHtml(shippingDestinationText(main))}" placeholder="Indirizzo o locker">
     <label style="display: block; font-size: 12.5px; font-weight: 600; margin-bottom: 4px;">Numero di spedizione InPost</label>
     <input class="apple-input" data-f="track" inputmode="numeric" autocomplete="off" style="width: 100%; margin-bottom: 4px;" placeholder="Incolla il numero (o il link) dall'etichetta">
     <div data-f="track-hint" style="font-size: 12px; color: var(--text-muted); margin-bottom: 10px; word-break: break-all;">Il link di tracking lo creo io dal numero.</div>
-    <label style="display: block; font-size: 12.5px; font-weight: 600; margin-bottom: 4px;">Link QR del locker <span style="font-weight: 400; color: var(--text-muted);">(facoltativo)</span></label>
-    <input class="apple-input" data-f="qr" type="url" style="width: 100%; margin-bottom: 12px;" placeholder="Vuoto = il cliente riceve il QR da InPost via SMS/email">
+    <label style="display: block; font-size: 12.5px; font-weight: 600; margin-bottom: 4px;">QR per aprire il locker <span style="font-weight: 400; color: var(--text-muted);">(facoltativo)</span></label>
+    <div style="display: flex; gap: 8px; align-items: center; margin-bottom: 6px;">
+      <label class="apple-btn apple-btn-secondary apple-btn-sm" style="cursor: pointer; margin: 0;">📷 Allega immagine QR
+        <input data-f="qr-file" type="file" accept="image/*" style="display: none;">
+      </label>
+      <img data-f="qr-preview" alt="QR allegato" style="display: none; width: 56px; height: 56px; object-fit: contain; border-radius: 8px; border: 1px solid var(--border, #ddd);">
+      <button type="button" data-act="qr-remove" class="apple-btn apple-btn-secondary apple-btn-sm" style="display: none;">✕</button>
+    </div>
+    <input class="apple-input" data-f="qr" type="url" style="width: 100%; margin-bottom: 12px;" placeholder="…oppure incolla il link del QR">
     <textarea class="apple-input" data-f="msg" style="width: 100%; min-height: 150px; font-size: 13px; resize: vertical;"></textarea>
     ${main.customer_phone ? "" : '<p style="margin: 8px 0 0; font-size: 12.5px; color: var(--danger, #c0392b);">Nessun telefono salvato: WhatsApp si aprirà senza destinatario, sceglilo tu.</p>'}
     <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px;">
@@ -3293,6 +3300,7 @@ function openShippedMessageDialog(list) {
   const f = k => dlg.querySelector(`[data-f="${k}"]`);
   const wa = dlg.querySelector('[data-act="wa"]');
   let edited = false;
+  let qrFile = null;
   const build = () => {
     const dest = f("dest").value.trim();
     const track = inpostTrackingUrl(f("track").value);
@@ -3301,8 +3309,9 @@ function openShippedMessageDialog(list) {
     let m = `Ciao${name ? " " + name : ""}! Il tuo pacco Tavolara Wear è stato spedito 🌊`;
     if (dest) m += `\n📍 Spedito a: ${dest}`;
     if (track) m += `\n\n🚚 Da questo link puoi vedere lo stato della spedizione:\n${track}`;
+    if (qrFile) m += `\n\n🔓 Qui sotto trovi il QR per aprire il locker: mostralo allo schermo del locker quando vai a ritirare.`;
     if (qr) m += `\n\n🔓 Da questo link trovi il QR per aprire il locker:\n${qr}`;
-    else if (isLocker) m += `\n\n🔓 Quando il pacco arriva nel locker, InPost ti manda un SMS/email con il codice QR per aprirlo (lo trovi anche nell'app InPost).`;
+    else if (!qrFile && isLocker) m += `\n\n🔓 Quando il pacco arriva nel locker, InPost ti manda un SMS/email con il codice QR per aprirlo (lo trovi anche nell'app InPost).`;
     m += `\n\nGrazie per aver scelto Tavolara Wear!`;
     return m;
   };
@@ -3311,6 +3320,37 @@ function openShippedMessageDialog(list) {
   ["dest", "track", "qr"].forEach(k => f(k).addEventListener("input", refresh));
   f("msg").addEventListener("input", () => { edited = true; syncWa(); });
   refresh();
+
+  // Immagine del QR: si manda insieme al testo con la condivisione del telefono
+  const qrPreview = f("qr-preview");
+  const qrRemove = dlg.querySelector('[data-act="qr-remove"]');
+  const setQr = file => {
+    qrFile = file || null;
+    if (qrPreview.src) URL.revokeObjectURL(qrPreview.src);
+    qrPreview.src = qrFile ? URL.createObjectURL(qrFile) : "";
+    qrPreview.style.display = qrRemove.style.display = qrFile ? "" : "none";
+    wa.textContent = qrFile ? "Invia messaggio + QR" : "Apri WhatsApp";
+    refresh();
+  };
+  f("qr-file").onchange = e => setQr(e.target.files[0]);
+  qrRemove.onclick = () => { f("qr-file").value = ""; setQr(null); };
+  wa.addEventListener("click", async e => {
+    if (!qrFile) return; // solo testo: va il link wa.me
+    e.preventDefault();
+    const text = f("msg").value;
+    try { await navigator.clipboard.writeText(text); } catch (_) {}
+    const data = { files: [qrFile], text };
+    if (navigator.canShare && navigator.canShare(data)) {
+      try {
+        await navigator.share(data);
+      } catch (err) {
+        if (err.name !== "AbortError") showToast("Condivisione non riuscita: " + err.message, "error");
+      }
+    } else {
+      showToast("Questo browser non allega immagini: testo copiato, allega il QR a mano in WhatsApp", "error");
+      window.open(wa.href, "_blank", "noopener");
+    }
+  });
 
   dlg.querySelector('[data-act="copy"]').onclick = async () => {
     try {
