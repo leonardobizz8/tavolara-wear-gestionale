@@ -3235,6 +3235,15 @@ function waPhoneFor(o) {
   return phone ? (phone.length === 10 && phone.startsWith("3") ? "39" + phone : phone) : "";
 }
 
+// Dal numero di spedizione (o da un link già pronto) al link di tracking InPost.
+function inpostTrackingUrl(raw) {
+  const v = String(raw || "").trim();
+  if (!v) return "";
+  if (/^https?:\/\//i.test(v)) return v;
+  const num = v.replace(/\s+/g, "");
+  return `https://inpost.it/trova-il-tuo-pacco?number=${encodeURIComponent(num)}`;
+}
+
 function shippingDestinationText(o) {
   if (!o) return "";
   if (o.delivery_method === "locker" && o.locker_name) {
@@ -3267,10 +3276,11 @@ function openShippedMessageDialog(list) {
     </p>
     <label style="display: block; font-size: 12.5px; font-weight: 600; margin-bottom: 4px;">Spedito a</label>
     <input class="apple-input" data-f="dest" style="width: 100%; margin-bottom: 10px;" value="${escapeHtml(shippingDestinationText(main))}" placeholder="Indirizzo o locker">
-    <label style="display: block; font-size: 12.5px; font-weight: 600; margin-bottom: 4px;">Link tracking spedizione</label>
-    <input class="apple-input" data-f="track" type="url" style="width: 100%; margin-bottom: 10px;" placeholder="https://inpost.it/trova-il-tuo-pacco?number=…">
-    <label style="display: block; font-size: 12.5px; font-weight: 600; margin-bottom: 4px;">Link QR per aprire il locker ${isLocker ? "" : '<span style="font-weight: 400; color: var(--text-muted);">(solo se va in un locker)</span>'}</label>
-    <input class="apple-input" data-f="qr" type="url" style="width: 100%; margin-bottom: 12px;" placeholder="https://…">
+    <label style="display: block; font-size: 12.5px; font-weight: 600; margin-bottom: 4px;">Numero di spedizione InPost</label>
+    <input class="apple-input" data-f="track" inputmode="numeric" autocomplete="off" style="width: 100%; margin-bottom: 4px;" placeholder="Incolla il numero (o il link) dall'etichetta">
+    <div data-f="track-hint" style="font-size: 12px; color: var(--text-muted); margin-bottom: 10px; word-break: break-all;">Il link di tracking lo creo io dal numero.</div>
+    <label style="display: block; font-size: 12.5px; font-weight: 600; margin-bottom: 4px;">Link QR del locker <span style="font-weight: 400; color: var(--text-muted);">(facoltativo)</span></label>
+    <input class="apple-input" data-f="qr" type="url" style="width: 100%; margin-bottom: 12px;" placeholder="Vuoto = il cliente riceve il QR da InPost via SMS/email">
     <textarea class="apple-input" data-f="msg" style="width: 100%; min-height: 150px; font-size: 13px; resize: vertical;"></textarea>
     ${main.customer_phone ? "" : '<p style="margin: 8px 0 0; font-size: 12.5px; color: var(--danger, #c0392b);">Nessun telefono salvato: WhatsApp si aprirà senza destinatario, sceglilo tu.</p>'}
     <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px;">
@@ -3285,12 +3295,14 @@ function openShippedMessageDialog(list) {
   let edited = false;
   const build = () => {
     const dest = f("dest").value.trim();
-    const track = f("track").value.trim();
+    const track = inpostTrackingUrl(f("track").value);
     const qr = f("qr").value.trim();
+    f("track-hint").textContent = track ? "→ " + track : "Il link di tracking lo creo io dal numero.";
     let m = `Ciao${name ? " " + name : ""}! Il tuo pacco Tavolara Wear è stato spedito 🌊`;
     if (dest) m += `\n📍 Spedito a: ${dest}`;
     if (track) m += `\n\n🚚 Da questo link puoi vedere lo stato della spedizione:\n${track}`;
     if (qr) m += `\n\n🔓 Da questo link trovi il QR per aprire il locker:\n${qr}`;
+    else if (isLocker) m += `\n\n🔓 Quando il pacco arriva nel locker, InPost ti manda un SMS/email con il codice QR per aprirlo (lo trovi anche nell'app InPost).`;
     m += `\n\nGrazie per aver scelto Tavolara Wear!`;
     return m;
   };
