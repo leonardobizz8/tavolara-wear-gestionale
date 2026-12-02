@@ -3260,6 +3260,13 @@ function openShippedMessageDialog(list) {
   const main = list.find(o => o.customer_confirmed_at && (o.locker_name || o.delivery_address)) || list[0];
   const name = (main.customer_first_name || "").trim();
   const isLocker = main.delivery_method === "locker";
+  const active = list.filter(o => o.status !== "Annullato");
+  const nums = active.map(o => "#" + String(o.order_number || o.id).replace(/^#/, ""));
+  const orderRef = nums.length > 1 ? `I tuoi ordini Tavolara Wear ${nums.join(", ")}` : `Il tuo ordine Tavolara Wear ${nums[0] || ""}`.trim();
+  const itemsText = active.flatMap(o => o.items || []).map(i =>
+    `• ${i.quantity || 1}× T-shirt ${[i.color_name || i.color, i.size ? "taglia " + i.size : ""].filter(Boolean).join(", ")}`).join("\n") || "• T-shirt Tavolara Wear";
+  const brandEmail = (state.config && state.config.brand_email) || "info@tavolarawear.it";
+  const trackNumber = raw => { const v = String(raw || "").trim(); if (!v) return ""; if (/^https?:/i.test(v)) { try { return new URL(v).searchParams.get("number") || ""; } catch (_) { return ""; } } return v.replace(/\s+/g, ""); };
 
   let dlg = document.getElementById("shipped-msg-dialog");
   if (!dlg) {
@@ -3272,14 +3279,18 @@ function openShippedMessageDialog(list) {
   dlg.innerHTML = `
     <h3 style="margin: 0 0 6px; font-size: 18px;">🚚 Avvisa ${escapeHtml(name || "il cliente")}</h3>
     <p style="margin: 0 0 14px; font-size: 13px; color: var(--text-muted);">
-      ${list.length > 1 ? `Spedizione unita di ${list.length} ordini. ` : ""}Incolla il numero InPost e allega il QR: il messaggio si aggiorna da solo e puoi ritoccarlo prima di inviarlo.
+      ${list.length > 1 ? `Spedizione unita di ${list.length} ordini. ` : ""}Incolla il numero InPost: il messaggio si aggiorna da solo e puoi ritoccarlo prima di inviarlo.
     </p>
+    ${isLocker ? `<div style="font-size: 12.5px; background: var(--surface-2, rgba(127,127,127,.12)); border-radius: 10px; padding: 8px 10px; margin-bottom: 12px;">
+      Sull'etichetta InPost metti <strong>telefono ed email del cliente</strong>: così InPost gli manda da solo QR e PIN quando il pacco arriva.<br>
+      ${escapeHtml(main.customer_phone || "telefono mancante")} · ${escapeHtml(main.customer_email || "email mancante")}
+    </div>` : ""}
     <label style="display: block; font-size: 12.5px; font-weight: 600; margin-bottom: 4px;">Spedito a</label>
     <input class="apple-input" data-f="dest" style="width: 100%; margin-bottom: 10px;" value="${escapeHtml(shippingDestinationText(main))}" placeholder="Indirizzo o locker">
     <label style="display: block; font-size: 12.5px; font-weight: 600; margin-bottom: 4px;">Numero di spedizione InPost</label>
     <input class="apple-input" data-f="track" inputmode="numeric" autocomplete="off" style="width: 100%; margin-bottom: 4px;" placeholder="Incolla il numero (o il link) dall'etichetta">
     <div data-f="track-hint" style="font-size: 12px; color: var(--text-muted); margin-bottom: 10px; word-break: break-all;">Il link di tracking lo creo io dal numero.</div>
-    <label style="display: block; font-size: 12.5px; font-weight: 600; margin-bottom: 4px;">QR per aprire il locker <span style="font-weight: 400; color: var(--text-muted);">(facoltativo)</span></label>
+    <label style="display: block; font-size: 12.5px; font-weight: 600; margin-bottom: 4px;">QR per aprire il locker <span style="font-weight: 400; color: var(--text-muted);">(facoltativo, se ce l'hai tu)</span></label>
     <div style="display: flex; gap: 8px; align-items: center; margin-bottom: 6px;">
       <label class="apple-btn apple-btn-secondary apple-btn-sm" style="cursor: pointer; margin: 0;">📷 Allega immagine QR
         <input data-f="qr-file" type="file" accept="image/*" style="display: none;">
@@ -3288,7 +3299,7 @@ function openShippedMessageDialog(list) {
       <button type="button" data-act="qr-remove" class="apple-btn apple-btn-secondary apple-btn-sm" style="display: none;">✕</button>
     </div>
     <input class="apple-input" data-f="qr" type="url" style="width: 100%; margin-bottom: 12px;" placeholder="…oppure incolla il link del QR">
-    <textarea class="apple-input" data-f="msg" style="width: 100%; min-height: 150px; font-size: 13px; resize: vertical;"></textarea>
+    <textarea class="apple-input" data-f="msg" style="width: 100%; min-height: 220px; font-size: 13px; resize: vertical;"></textarea>
     ${main.customer_phone ? "" : '<p style="margin: 8px 0 0; font-size: 12.5px; color: var(--danger, #c0392b);">Nessun telefono salvato: WhatsApp si aprirà senza destinatario, sceglilo tu.</p>'}
     <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px;">
       <a class="apple-btn apple-btn-primary" data-act="wa" target="_blank" rel="noopener" style="flex: 1; text-align: center; text-decoration: none;">Apri WhatsApp</a>
@@ -3306,13 +3317,28 @@ function openShippedMessageDialog(list) {
     const track = inpostTrackingUrl(f("track").value);
     const qr = f("qr").value.trim();
     f("track-hint").textContent = track ? "→ " + track : "Il link di tracking lo creo io dal numero.";
-    let m = `Ciao${name ? " " + name : ""}! Il tuo pacco Tavolara Wear è stato spedito 🌊`;
-    if (dest) m += `\n📍 Spedito a: ${dest}`;
-    if (track) m += `\n\n🚚 Da questo link puoi vedere lo stato della spedizione:\n${track}`;
-    if (qrFile) m += `\n\n🔓 Qui sotto trovi il QR per aprire il locker: mostralo allo schermo del locker quando vai a ritirare.`;
-    if (qr) m += `\n\n🔓 Da questo link trovi il QR per aprire il locker:\n${qr}`;
-    else if (!qrFile && isLocker) m += `\n\n🔓 Quando il pacco arriva nel locker, InPost ti manda un SMS/email con il codice QR per aprirlo (lo trovi anche nell'app InPost).`;
-    m += `\n\nGrazie per aver scelto Tavolara Wear!`;
+    const num = trackNumber(f("track").value);
+    const hand = main.delivery_method === "hand";
+    const many = nums.length > 1;
+    const verb = hand ? (many ? "sono pronti" : "è pronto") : (many ? "sono stati spediti" : "è stato spedito");
+    let m = `Ciao${name ? " " + name : ""}! 🌊 ${orderRef} ${verb}!`;
+    m += `\n\n👕 Nel pacco:\n${itemsText}`;
+    if (dest && !hand) m += `\n\n📍 ${isLocker ? "Locker di ritiro" : "Indirizzo di consegna"}:\n${dest}`;
+    if (track) m += `\n\n🚚 Segui la spedizione${num ? " (n. " + num + ")" : ""}:\n${track}`;
+    if (!hand) m += `\n\n⏱️ Di solito arriva in pochi giorni lavorativi: dal link vedi in ogni momento dov'è.`;
+    if (isLocker) {
+      m += `\n\n🔓 Come ritirarlo:`;
+      if (qrFile) m += `\n• Qui sotto trovi il QR per aprire il locker.`;
+      if (qr) m += `\n• Il QR per aprire il locker è qui: ${qr}`;
+      m += `\n• Quando il pacco è nel locker InPost ti manda un SMS e un'email con codice QR e PIN.`;
+      m += `\n• Al locker scansiona il QR (o inserisci il codice + il tuo numero di telefono) e lo sportello si apre.`;
+      m += `\n• Il locker è aperto 24 ore su 24: ritira il pacco entro la scadenza indicata nell'SMS, altrimenti torna indietro.`;
+      m += `\n• Con l'app InPost hai il codice sempre a portata di mano.`;
+    } else if (hand) {
+      m += `\n\n🤝 Ci sentiamo qui per decidere quando e dove consegnartelo.`;
+    }
+    m += `\n\n💬 Per qualsiasi dubbio rispondi a questo messaggio o scrivici a ${brandEmail}.`;
+    m += `\n\nGrazie per aver scelto Tavolara Wear! Se ti piacciono, mandaci una foto mentre le indossi 📸`;
     return m;
   };
   const syncWa = () => { wa.href = `https://wa.me/${waPhoneFor(main)}?text=${encodeURIComponent(f("msg").value)}`; };
