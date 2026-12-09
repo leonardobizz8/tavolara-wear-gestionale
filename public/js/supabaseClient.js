@@ -319,14 +319,7 @@
       if (error) throw error;
 
       // Map order items to match frontend structure
-      let list = data.map(o => ({
-        ...o,
-        customer_name: `${o.customer_first_name || ""} ${o.customer_last_name || ""}`.trim(),
-        items: (o.order_items || []).map(i => ({
-          ...i,
-          color_name: i.color === "Blu" ? "Blu navy" : i.color
-        }))
-      }));
+      let list = data.map(o => TavolaraSupabase._normalizeOrder(o));
 
       // Sort orders: Modulo Web orders first by date, then EXCEL orders descending (059 down to 001)
       list.sort((a, b) => {
@@ -355,39 +348,68 @@
       return { orders: list, count: list.length };
     },
 
-    async updateOrderStatus(orderId, newStatus) {
+    // ---- Pagamento e consegna sono due campi INDIPENDENTI (RPC riservate agli admin) ----
+    _friendlyError(error) {
+      const msg = error && error.message ? error.message : "Errore sconosciuto";
+      let out;
+      if (error && (error.code === "PGRST202" || /could not find the function/i.test(msg))) {
+        out = new Error("Il database non è aggiornato: esegui su Supabase la migrazione 20261208_ordini_pagamento_consegna.sql.");
+      } else if (error && error.code === "42501") {
+        out = new Error("Non hai i permessi per questa operazione.");
+      } else {
+        out = new Error(msg);
+      }
+      out.code = error && error.code;
+      out.isValidation = error && error.code === "P0001";
+      return out;
+    },
+
+    _normalizeOrder(o) {
+      if (!o) return o;
+      const raw = o.order_items || o.items || [];
+      return {
+        ...o,
+        order_items: raw,
+        customer_name: `${o.customer_first_name || ""} ${o.customer_last_name || ""}`.trim(),
+        items: raw.map(i => ({ ...i, color_name: i.color_name || (i.color === "Blu" ? "Blu navy" : i.color) }))
+      };
+    },
+
+    async adminSetOrderState(orderId, changes) {
       await this.init();
       if (!this.isConfigured()) return null;
+      const { data, error } = await this.client.rpc("admin_set_order_state", {
+        p_order_id: Number(orderId),
+        p_payment: changes.payment_status || null,
+        p_fulfillment: changes.fulfillment_status || null
+      });
+      if (error) throw this._friendlyError(error);
+      return this._normalizeOrder(data);
+    },
 
-      let paymentStatus = "da_pagare";
-      if (newStatus === "Ordine pagato" || newStatus === "Pagamento verificato") {
-        paymentStatus = "pagato";
-      } else if (newStatus === "Ordine da pagare") {
-        paymentStatus = "in_attesa";
-      }
+    async adminSaveOrder(order, items, requestId) {
+      await this.init();
+      if (!this.isConfigured()) return null;
+      const { data, error } = await this.client.rpc("admin_save_order", {
+        p_order: order, p_items: items, p_request_id: requestId || null
+      });
+      if (error) throw this._friendlyError(error);
+      return this._normalizeOrder(data);
+    },
 
-      const { data, error } = await this.client
-        .from("orders")
-        .update({
-          status: newStatus,
-          payment_status: paymentStatus,
-          updated_at: new Date().toISOString()
-        })
-        .eq("id", orderId)
-        .select()
-        .single();
-
-      if (error) throw error;
-
-      // Bidirectional sync with transactions in Attivo
-      const txStatus = (newStatus === "Ordine pagato" || newStatus === "Pagamento verificato") ? "Incassata" : (newStatus === "Ordine confermato" ? "Confermata" : "In attesa");
-      try {
-        await this.syncOrderToIncome(orderId, txStatus);
-      } catch (e) {
-        console.warn("[Tavolara Supabase] syncOrderToIncome notice:", e);
-      }
-
+    async adminDeleteOrder(orderId) {
+      await this.init();
+      if (!this.isConfigured()) return null;
+      const { data, error } = await this.client.rpc("admin_delete_order", { p_order_id: Number(orderId) });
+      if (error) throw this._friendlyError(error);
       return data;
+    },
+
+    // Compatibilità con il vecchio menu unico: traduce lo stato storico nei due campi.
+    async updateOrderStatus(orderId, newStatus) {
+      const pay = { "Ordine pagato": "pagato", "Pagamento verificato": "pagato", "Ordine da pagare": "da_pagare" }[newStatus];
+      const ful = { "Spedito / Consegnato": "consegnato", "In preparazione": "in_preparazione" }[newStatus];
+      return this.adminSetOrderState(orderId, { payment_status: pay, fulfillment_status: ful });
     },
 
     // Ordini raggruppati: groupName = nome del gruppo (spedizione unica), null = togli dal gruppo.

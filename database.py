@@ -238,6 +238,9 @@ def init_db():
             VALUES ('TAVOLARA5', 'fixed', 5.0, 1, 0, NULL, ?)
         """, (now_iso,))
 
+    with conn:
+        import orders_local
+        orders_local.migrate(conn)
     conn.close()
 
 if __name__ == "__main__":

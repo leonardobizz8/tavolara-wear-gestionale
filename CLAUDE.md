@@ -91,7 +91,11 @@ python3 test_supabase_integration.py
    - Nessuna password nel codice: in produzione si usa Supabase Auth; `ADMIN_PASSWORD` serve solo in locale senza Supabase.
 5. **Effimero su Vercel**:
    - Su Vercel (`/tmp/tavolara_orders.db`) il filesystem SQLite non è persistente tra cold start: per persistenza cloud reale fanno fede **Supabase** e/o il sync con **Excel / Google Sheets**.
-6. **Modifiche locali non committate**:
+6. **Ordini: pagamento e consegna (2026-12-09)**:
+   - `orders.payment_status` (`da_pagare`/`pagato`) e `orders.fulfillment_status` (`in_preparazione`/`consegnato`) sono INDIPENDENTI; `orders.status` è solo compatibilità (derivato).
+   - Scritture admin solo via RPC `admin_set_order_state` / `admin_save_order` / `admin_delete_order` (migrazione `20261208_ordini_pagamento_consegna.sql`); l'incasso in `transactions` è una riga per ordine, aggiornata mai duplicata.
+   - Raggruppare = solo `orders.shipping_group` (nessuna nuova vendita). Notifiche: coda `order_notifications` + `notifications.py`. UI: `public/js/orders-ui.js`. Test SQL: `scripts/sql_tests/`.
+7. **Modifiche locali non committate**:
    - Prima di fare commit o merge, controlla `git status` (ci sono modifiche in `server.py`, `financial.py`, `clean_test_orders.py`, `public/admin.html`, `public/css/admin.css`, `public/js/admin.js`, `public/js/app.js`, `static/js/app.js`, `data/`).
 
 ---

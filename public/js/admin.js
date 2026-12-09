@@ -257,7 +257,9 @@ async function apiRequest(path, method = "GET", data = null) {
     }
     const json = await res.json();
     if (!res.ok || json.error) {
-      throw new Error(json.message || `Errore HTTP ${res.status}`);
+      const e = new Error(json.message || (typeof json.error === "string" ? json.error : "") || `Errore HTTP ${res.status}`);
+      if (json.field) e.field = json.field;
+      throw e;
     }
     return json;
   } catch (err) {
@@ -404,6 +406,8 @@ function toggleMobileSidebar() {
 }
 
 function switchView(viewName) {
+  // Entrando in Ordini da un'altra sezione: niente filtri "dimenticati" che nascondono ordini
+  if (viewName === "orders" && state.currentView !== "orders" && typeof resetOrdersFilters === "function") resetOrdersFilters();
   state.currentView = viewName;
 
   // Update sidebar links
@@ -538,14 +542,13 @@ function computeDateRange(period, customStart = null, customEnd = null) {
 // ---------------------------------------------------------------------------
 // PANORAMICA (Ardesia): soldi, ordini da gestire, taglie, attività
 // ---------------------------------------------------------------------------
-const ORDER_DONE_STATUSES = ["Spedito / Consegnato", "Annullato"];
 const SIZES_ORDER = ["S", "M", "L", "XL", "XXL", "3XL"];
 state.selectedTodo = new Set();
 state.newOrderIds = new Set();
 
-function isPaid(o) { return o.payment_status === "pagato"; }
+function isPaid(o) { return o.payment_status === "pagato"; }  // solo il campo pagamento, mai lo stato di consegna
 function isCancelled(o) { return o.status === "Annullato"; }
-function needsShipping(o) { return isPaid(o) && !ORDER_DONE_STATUSES.includes(o.status); }
+function needsShipping(o) { return isPaid(o) && !isCancelled(o) && fulOf(o) !== "consegnato"; }
 function orderItems(o) { return o.items || o.order_items || []; }
 function orderColorCode(i) { return (i.color_code === "white" || String(i.color || "").toLowerCase().startsWith("bianc")) ? "white" : "navy"; }
 function orderSize(i) { let s = String(i.size || "M").toUpperCase(); if (s === "XXXL") s = "3XL"; if (s === "2XL") s = "XXL"; return s; }
@@ -590,51 +593,65 @@ async function loadOverview() {
         window.TavolaraSupabase.getOrders(),
         window.TavolaraSupabase.getExpenses({})
       ]);
-      orders = o?.orders || [];
+      if (!o) throw new Error("connessione al database non disponibile");
+      orders = o.orders || [];
       expenses = e?.expenses || [];
     } else {
-      orders = (await apiRequest("/api/admin/orders"))?.orders || [];
+      orders = (await OrdersAPI.list()) || [];
       expenses = (await apiRequest("/api/admin/expenses?period=all"))?.expenses || [];
     }
     state.orders = orders;
-    const active = orders.filter(o => !isCancelled(o) && inPeriod(o.created_at));
-    const exp = expenses.filter(e => inPeriod(e.date));
-
-    const total = active.reduce((s, o) => s + (parseFloat(o.total_amount) || 0), 0);
-    const paidOrders = active.filter(isPaid);
-    const paid = paidOrders.reduce((s, o) => s + (parseFloat(o.total_amount) || 0), 0);
-    const due = total - paid;
-    const dueCount = active.length - paidOrders.length;
-    const toShip = active.filter(needsShipping);
-    const costs = exp.reduce((s, e) => s + (parseFloat(e.amount) || 0), 0);
-    const profit = total - costs;
-    const ratio = (state.sociRatio || 50) / 100;
-    const today = new Date().toISOString().slice(0, 10);
-    const paidToday = paidOrders.filter(o => String(o.updated_at || "").slice(0, 10) === today).length;
-
-    const set = (id, v) => { const el = document.getElementById(id); if (el) el.innerHTML = v; };
-    set("ov2-due", formatEuro(due));
-    set("ov2-due-hint", `${dueCount} ${dueCount === 1 ? "bonifico" : "bonifici"} in attesa · costi <b>${formatEuro(costs)}</b>`);
-    const pg = document.getElementById("ov2-progress");
-    if (pg) pg.style.width = total > 0 ? `${Math.max(paid > 0 ? 2 : 0, Math.round(paid / total * 100))}%` : "0";
-    set("ov2-paid", formatEuro(paid));
-    set("ov2-paid-hint", paidOrders.length ? `${paidOrders.length} ${paidOrders.length === 1 ? "ordine pagato" : "ordini pagati"}${paidToday ? ` · ${paidToday} oggi` : ""}` : "Nessun bonifico arrivato");
-    set("ov2-ship", String(toShip.length));
-    set("ov2-ship-hint", toShip.length === 1 ? "ordine pagato che aspetta" : "ordini pagati che aspettano");
-    set("ov2-profit", formatEuro(profit));
-    set("ov2-profit-hint", `${formatEuro(profit * ratio)} a testa`);
-
-    const sb = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
-    sb("side-badge-orders", orders.filter(o => !isCancelled(o)).length);
-    sb("side-badge-expenses", expenses.length);
-    sb("side-badge-incomes", paidOrders.length);
-
-    renderTodoList(active);
-    renderOverviewMatrix(active);
+    state.overviewExpenses = expenses;
+    renderOverview();
     loadActivityFeed();
   } catch (err) {
     showToast("Errore caricamento Panoramica: " + err.message, "error");
   }
+}
+
+// Calcola e disegna la Panoramica dai dati in memoria (stessi ordini della sezione Ordini).
+// Ogni ordine conta UNA volta: il raggruppamento è solo un'etichetta, non crea vendite.
+function renderOverview() {
+  const orders = state.orders || [];
+  const expenses = state.overviewExpenses || [];
+  const active = orders.filter(o => !isCancelled(o) && inPeriod(o.created_at));
+  const exp = expenses.filter(e => inPeriod(e.date));
+
+  const amount = o => parseFloat(o.total_amount) || 0;
+  const total = active.reduce((s, o) => s + amount(o), 0);
+  const paidOrders = active.filter(isPaid);
+  const paid = paidOrders.reduce((s, o) => s + amount(o), 0);
+  const dueOrders = active.filter(o => !isPaid(o));
+  const due = dueOrders.reduce((s, o) => s + amount(o), 0);
+  const toShip = active.filter(needsShipping);
+  const costs = exp.reduce((s, e) => s + (parseFloat(e.amount) || 0), 0);
+  const profit = total - costs;
+  const ratio = (state.sociRatio || 50) / 100;
+  const today = new Date().toISOString().slice(0, 10);
+  const paidToday = paidOrders.filter(o => String(o.updated_at || "").slice(0, 10) === today).length;
+  const allHand = toShip.length > 0 && toShip.every(isHand);
+
+  const set = (id, v) => { const el = document.getElementById(id); if (el) el.innerHTML = v; };
+  set("ov2-due", formatEuro(due));
+  set("ov2-due-hint", `${dueOrders.length} ${dueOrders.length === 1 ? "ordine da pagare" : "ordini da pagare"} · costi <b>${formatEuro(costs)}</b>`);
+  const pg = document.getElementById("ov2-progress");
+  if (pg) pg.style.width = total > 0 ? `${Math.max(paid > 0 ? 2 : 0, Math.round(paid / total * 100))}%` : "0";
+  set("ov2-paid", formatEuro(paid));
+  set("ov2-paid-hint", paidOrders.length ? `${paidOrders.length} ${paidOrders.length === 1 ? "ordine pagato" : "ordini pagati"}${paidToday ? ` · ${paidToday} oggi` : ""}` : "Nessun ordine pagato");
+  set("ov2-total", formatEuro(total));
+  set("ov2-total-hint", `${active.length} ${active.length === 1 ? "ordine" : "ordini"} · ${active.reduce((n, o) => n + orderShirtCount(o), 0)} magliette`);
+  set("ov2-ship", String(toShip.length));
+  set("ov2-ship-hint", allHand ? "ordini pagati da consegnare" : (toShip.length === 1 ? "ordine pagato che aspetta" : "ordini pagati che aspettano"));
+  set("ov2-profit", formatEuro(profit));
+  set("ov2-profit-hint", `${formatEuro(profit * ratio)} a testa`);
+
+  const sb = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+  sb("side-badge-orders", orders.filter(o => !isCancelled(o)).length);
+  sb("side-badge-expenses", expenses.length);
+  sb("side-badge-incomes", paidOrders.length);
+
+  renderTodoList(active);
+  renderOverviewMatrix(active);
 }
 
 // Nell'Excel ogni maglietta è una riga: raggruppo le righe della stessa persona
@@ -675,7 +692,7 @@ function renderTodoList(active) {
     const isNew = o.ids.some(x => state.newOrderIds.has(x));
     const fromSite = String(o.order_number || "").startsWith("TW-");
     const name = `${o.customer_first_name || ""} ${String(o.customer_last_name || "").slice(0, 1)}${o.customer_last_name ? "." : ""}`.trim() || "Cliente";
-    const pill = isPaid(o) ? `<span class="pill good">Pagato · da spedire</span>` : `<span class="pill warn">Attesa bonifico</span>`;
+    const pill = isPaid(o) ? `<span class="pill good">Pagato · ${isHand(o) ? "da consegnare" : "da spedire"}</span>` : `<span class="pill warn">${o.payment_method === "contanti" ? "Da pagare" : "Attesa bonifico"}</span>`;
     const checked = o.ids.every(x => state.selectedTodo.has(x)) ? "checked" : "";
     const box = isPaid(o) ? "" : `<input type="checkbox" class="ov2-check" data-id="${id}" ${checked} aria-label="Seleziona ${escapeHtml(name)}">`;
     return `<tr class="${isNew ? "is-new" : ""}" data-id="${id}" data-ids="${id}">
@@ -710,20 +727,10 @@ async function markSelectedPaid() {
   if (!ids.length) return;
   const btn = document.getElementById("ov2-mark-paid");
   if (btn) { btn.disabled = true; btn.textContent = "Salvo…"; }
-  let ok = 0;
-  for (const id of ids) {
-    try {
-      if (SB()) await window.TavolaraSupabase.updateOrderStatus(id, "Ordine pagato");
-      else await apiRequest(`/api/admin/orders/${id}/status`, "PATCH", { status: "Ordine pagato" });
-      ok++;
-    } catch (err) {
-      showToast(`Ordine ${id} non aggiornato: ${err.message}`, "error");
-    }
-  }
+  const ok = await setOrderStates(ids, { payment_status: "pagato" });
   state.selectedTodo.clear();
   if (btn) { btn.disabled = false; btn.textContent = "Segna pagati"; }
   if (ok) showToast(ok === 1 ? "Ordine segnato come pagato" : `${ok} ordini segnati come pagati`);
-  loadOverview();
 }
 
 function renderOverviewMatrix(active) {
@@ -1431,7 +1438,7 @@ async function openSyncOrdersModal() {
     });
 
     // Filter non-cancelled orders & sort descending (59, 58 down to 1)
-    const syncable = orders.filter(o => o.status !== "Annullato");
+    const syncable = orders.filter(o => !isCancelled(o));
     syncable.sort((a, b) => {
       const numA = parseInt((a.order_number || "").replace(/\D/g, ""), 10) || (a.id || 0);
       const numB = parseInt((b.order_number || "").replace(/\D/g, ""), 10) || (b.id || 0);
@@ -2694,193 +2701,6 @@ function recalcSociSimulator() {
 // ---------------------------------------------------------------------------
 // 10. ORDERS VIEW (OPERATIVITÀ CLIENTI)
 // ---------------------------------------------------------------------------
-async function loadOrders() {
-  try {
-    let res = null;
-    if (window.TavolaraSupabase && window.TavolaraSupabase.isConfigured()) {
-      try {
-        res = await window.TavolaraSupabase.getOrders({
-          status: state.ordersStatusFilter,
-          search: state.ordersSearchQuery
-        });
-      } catch (sbErr) {
-        throw sbErr;
-      }
-    }
-
-    if (!res) {
-      let url = "/api/admin/orders";
-      res = await apiRequest(url);
-    }
-    state.orders = res.orders || [];
-    renderOrdersTable(state.orders);
-  } catch (err) {
-    showToast("Errore caricamento ordini: " + err.message, "error");
-  }
-}
-
-function renderOrdersTable(orders) {
-  const tbody = document.getElementById("orders-table-body");
-  if (!tbody) return;
-  tbody.innerHTML = "";
-
-  // Scheda "Raggruppati": al posto della tabella mostra i gruppi di spedizione
-  const grouped = state.ordersStatusFilter === "__grouped";
-  const groupsView = document.getElementById("orders-groups-view");
-  const tableWrap = document.getElementById("orders-table-wrapper");
-  if (groupsView) groupsView.hidden = !grouped;
-  if (tableWrap) tableWrap.hidden = grouped;
-  if (grouped) {
-    renderOrderGroups(orders);
-    return;
-  }
-
-  // Filter by search & status
-  const q = state.ordersSearchQuery.toLowerCase();
-  const filtered = orders.filter(o => {
-    if (state.ordersStatusFilter !== "all" && o.status !== state.ordersStatusFilter) return false;
-    if (q) {
-      const match = (o.order_number || "").toLowerCase().includes(q) ||
-                    (o.customer_first_name || "").toLowerCase().includes(q) ||
-                    (o.customer_last_name || "").toLowerCase().includes(q) ||
-                    (o.customer_email || "").toLowerCase().includes(q);
-      if (!match) return false;
-    }
-    return true;
-  });
-
-  // Sort orders descending (EXCEL-059, EXCEL-058 down to EXCEL-001)
-  filtered.sort((a, b) => {
-    const numA = parseInt((a.order_number || "").replace(/\D/g, ""), 10) || (a.id || 0);
-    const numB = parseInt((b.order_number || "").replace(/\D/g, ""), 10) || (b.id || 0);
-    return numB - numA;
-  });
-
-  if (filtered.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="8" style="text-align: center; padding: 30px; color: var(--text-muted);">Nessun ordine trovato.</td></tr>`;
-    return;
-  }
-
-  filtered.forEach(o => {
-    const tr = document.createElement("tr");
-
-    // Product summary
-    const itemsSummary = (o.items || []).map(i => `${i.quantity}x ${i.color_name || (i.color === 'white' ? 'Bianca' : 'Blu navy')} (${i.size})`).join(", ") || "T-shirt";
-    const customerDisplayName = (o.customer_name || `${o.customer_first_name || ''} ${o.customer_last_name || ''}`.trim()) || "Cliente";
-
-    tr.innerHTML = `
-      <td class="fw-bold order-num-cell">#${escapeHtml((o.order_number || "").replace(/^#/, ""))}</td>
-      <td class="nowrap-cell">${formatDate(o.created_at ? o.created_at.substring(0, 10) : "")}</td>
-      <td>
-        <div style="font-weight: 600;">${escapeHtml(customerDisplayName)}</div>
-        <div style="font-size: 11.5px; color: var(--text-muted);">${escapeHtml(o.customer_email || "")}</div>
-        ${o.shipping_group ? `<button type="button" class="group-badge" data-group="${escapeHtml(o.shipping_group)}" title="Spedizione unita: apri il gruppo">📦 ${escapeHtml(o.shipping_group)}</button>` : ""}
-      </td>
-      <td><span style="font-size: 12.5px;">${escapeHtml(itemsSummary)}</span></td>
-      <td class="order-delivery-cell">${renderOrderDelivery(o)}</td>
-      <td style="text-align: right;" class="fw-bold nowrap-cell">${formatEuro(o.total_amount)}</td>
-      <td>
-        <select class="apple-input order-status-select" data-id="${o.id}" style="padding: 4px 8px; font-size: 12px; width: auto;">
-          ${[
-            "Ordine ricevuto",
-            "Ordine confermato",
-            "Ordine da pagare",
-            "Ordine pagato",
-            "In preparazione",
-            "Spedito / Consegnato",
-            "Annullato"
-          ].map(st => `<option value="${st}" ${o.status === st ? "selected" : ""}>${st}</option>`).join("")}
-        </select>
-      </td>
-      <td class="order-actions-cell">
-        ${o.order_token && o.payment_status !== "pagato" ? `
-        <button type="button" class="apple-btn apple-btn-primary apple-btn-sm btn-send-shipping-link" data-id="${o.id}" title="Manda al cliente il link per indirizzo e pagamento">
-          📨 Invia link
-        </button>` : ""}
-        ${isPaid(o) && !isCancelled(o) ? `
-        <button type="button" class="apple-btn apple-btn-primary apple-btn-sm btn-notify-shipped" data-id="${o.id}" title="Manda al cliente il messaggio di spedizione con tracking e QR">
-          🚚 Avvisa spedizione
-        </button>` : ""}
-        <button type="button" class="apple-btn apple-btn-secondary apple-btn-sm btn-quick-sync-order" data-id="${o.id}" title="Sincronizza nell'Attivo">
-          ⚡ Sincronizza
-        </button>
-      </td>
-    `;
-    tbody.appendChild(tr);
-  });
-
-  // Attach status change events
-  tbody.querySelectorAll(".order-status-select").forEach(sel => {
-    sel.addEventListener("change", async (e) => {
-      const orderId = sel.dataset.id;
-      const newStatus = sel.value;
-      try {
-        if (window.TavolaraSupabase && window.TavolaraSupabase.isConfigured()) {
-          try {
-            await window.TavolaraSupabase.updateOrderStatus(orderId, newStatus);
-          } catch (sbErr) {
-            throw sbErr;
-          }
-        }
-        if (!SB()) await apiRequest(`/api/admin/orders/${orderId}/status`, "PATCH", { status: newStatus });
-        showToast(`Stato ordine #${orderId} aggiornato a '${newStatus}'`);
-        await loadOverview();
-        await loadIncomes();
-        await loadSociProfit();
-      } catch (err) {
-        showToast(err.message, "error");
-      }
-    });
-  });
-
-  // Attach quick sync
-  tbody.querySelectorAll(".btn-quick-sync-order").forEach(btn => {
-    btn.addEventListener("click", async () => {
-      const orderId = btn.dataset.id;
-      try {
-        btn.disabled = true;
-        if (window.TavolaraSupabase && window.TavolaraSupabase.isConfigured()) {
-          try {
-            await window.TavolaraSupabase.syncOrderToIncome(orderId);
-          } catch (sbErr) {
-            throw sbErr;
-          }
-        }
-        if (!SB()) await apiRequest(`/api/admin/incomes/sync-order/${orderId}`, "POST");
-        showToast(`Ordine #${orderId} sincronizzato nell'Attivo`);
-        btn.textContent = "✓ Sincronizzato";
-        await loadOverview();
-        await loadIncomes();
-        await loadSociProfit();
-      } catch (err) {
-        showToast(err.message, "error");
-        btn.disabled = false;
-      }
-    });
-  });
-
-  // Link "spedizione e pagamento" per il cliente
-  tbody.querySelectorAll(".btn-send-shipping-link").forEach(btn => {
-    btn.addEventListener("click", () => {
-      const o = orders.find(x => String(x.id) === btn.dataset.id);
-      if (o) openShippingLinkDialog(o);
-    });
-  });
-
-  // Messaggio "pacco spedito" con tracking e QR locker
-  tbody.querySelectorAll(".btn-notify-shipped").forEach(btn => {
-    btn.addEventListener("click", () => {
-      const o = orders.find(x => String(x.id) === btn.dataset.id);
-      if (o) openShippedMessageDialog([o]);
-    });
-  });
-
-  // Badge 📦 → apre la scheda Raggruppati
-  tbody.querySelectorAll(".group-badge").forEach(btn => {
-    btn.addEventListener("click", () => showOrdersTab("__grouped"));
-  });
-}
-
 // ---------------------------------------------------------------------------
 // 10B. ORDINI RAGGRUPPATI (più ordini in un'unica spedizione)
 // ---------------------------------------------------------------------------
@@ -2919,13 +2739,10 @@ function existingShippingGroups() {
 }
 
 async function saveShippingGroup(orderIds, groupName) {
-  if (!SB()) {
-    showToast("Raggruppare gli ordini richiede Supabase (accedi al gestionale).", "error");
-    return false;
-  }
   try {
-    await window.TavolaraSupabase.setOrdersShippingGroup(orderIds, groupName);
+    await OrdersAPI.setGroup(orderIds, groupName);
     await loadOrders();
+    if (typeof renderOverview === "function") renderOverview();
     return true;
   } catch (err) {
     showToast("Errore: " + err.message, "error");
@@ -2952,7 +2769,7 @@ function renderOrderGroups(orders) {
       list.some(o => orderCustomerName(o).toLowerCase().includes(q) || (o.order_number || "").toLowerCase().includes(q)));
   }
   // Gruppi ancora da spedire prima, poi per nome
-  const allShipped = list => list.every(o => o.status === "Spedito / Consegnato" || o.status === "Annullato");
+  const allShipped = list => list.every(o => fulOf(o) === "consegnato" || isCancelled(o));
   entries.sort((a, b) => (allShipped(a[1]) - allShipped(b[1])) || a[0].localeCompare(b[0], "it"));
 
   if (!entries.length) {
@@ -2966,11 +2783,11 @@ function renderOrderGroups(orders) {
   }
 
   box.innerHTML = entries.map(([name, list]) => {
-    const active = list.filter(o => o.status !== "Annullato");
+    const active = list.filter(o => !isCancelled(o));
     const shirts = active.reduce((s, o) => s + orderShirtCount(o), 0);
     const total = active.reduce((s, o) => s + (Number(o.total_amount) || 0), 0);
     const shipPaid = active.reduce((s, o) => s + (Number(o.shipping_cost) || 0), 0);
-    const paid = active.filter(o => o.payment_status === "pagato" || o.status === "Ordine pagato" || o.status === "Spedito / Consegnato").length;
+    const paid = active.filter(o => payOf(o) === "pagato").length;
     const dest = active.find(o => o.customer_confirmed_at && (o.locker_name || o.delivery_address));
     const destText = dest
       ? [DELIVERY_LABELS[dest.delivery_method] || "", dest.locker_name || [dest.delivery_address, dest.delivery_city].filter(Boolean).join(", ")].filter(Boolean).join(" · ")
@@ -2986,9 +2803,14 @@ function renderOrderGroups(orders) {
             <div class="group-meta">Spedizione pagata dai clienti: <strong>${formatEuro(shipPaid)}</strong> · ${escapeHtml(destText)}</div>
           </div>
           <div class="group-actions">
-            <select class="apple-input group-status-select" title="Cambia lo stato di tutti gli ordini del gruppo">
-              <option value="">Stato di tutti…</option>
-              ${ORDER_STATUSES.filter(s => s !== "Annullato").map(s => `<option value="${s}">${s}</option>`).join("")}
+            <select class="apple-input group-pay-select" title="Cambia il pagamento di tutti gli ordini del gruppo">
+              <option value="">Pagamento di tutti…</option>
+              ${Object.entries(PAY_LABELS).map(([v, l]) => `<option value="${v}">${l}</option>`).join("")}
+            </select>
+            <select class="apple-input group-ful-select" title="Cambia preparazione e consegna di tutti gli ordini del gruppo">
+              <option value="">Consegna di tutti…</option>
+              <option value="in_preparazione">In preparazione</option>
+              <option value="consegnato">Spedito / Consegnato</option>
             </select>
             <button type="button" class="apple-btn apple-btn-primary apple-btn-sm" data-act="notify">🚚 Avvisa spedizione</button>
             <button type="button" class="apple-btn apple-btn-secondary apple-btn-sm" data-act="add">+ Aggiungi ordini</button>
@@ -3002,7 +2824,7 @@ function renderOrderGroups(orders) {
               <span class="fw-bold">#${escapeHtml((o.order_number || "").replace(/^#/, ""))}</span>
               <span class="group-cust">${escapeHtml(orderCustomerName(o))}</span>
               <span class="group-items">${escapeHtml(orderItemsShort(o))}</span>
-              <span class="group-status">${escapeHtml(o.status || "")}</span>
+              <span class="group-status">${escapeHtml(PAY_LABELS[payOf(o)])} · ${escapeHtml(fulLabel(fulOf(o), o.delivery_method))}</span>
               <span class="fw-bold nowrap-cell">${formatEuro(o.total_amount)}</span>
               <button type="button" class="group-remove" data-id="${o.id}" title="Togli dal gruppo">✕</button>
             </li>`).join("")}
@@ -3016,7 +2838,7 @@ function renderOrderGroups(orders) {
 
     card.querySelector('[data-act="add"]').onclick = () => openGroupOrdersDialog(name);
     card.querySelector('[data-act="notify"]').onclick = () =>
-      openShippedMessageDialog(orders.filter(o => o.shipping_group === name && o.status !== "Annullato"));
+      openShippedMessageDialog(orders.filter(o => o.shipping_group === name && !isCancelled(o)));
     card.querySelector('[data-act="ungroup"]').onclick = async () => {
       if (!confirm(`Sciogliere il gruppo "${name}"? Gli ordini restano, tornano solo spedizioni separate.`)) return;
       if (await saveShippingGroup(ids, null)) showToast(`Gruppo "${name}" sciolto`);
@@ -3031,24 +2853,20 @@ function renderOrderGroups(orders) {
         if (await saveShippingGroup([btn.dataset.id], null)) showToast("Ordine tolto dal gruppo");
       };
     });
-    card.querySelector(".group-status-select").onchange = async (e) => {
-      const newStatus = e.target.value;
-      if (!newStatus) return;
-      const targets = orders.filter(o => o.shipping_group === name && o.status !== "Annullato" && o.status !== newStatus);
-      if (!targets.length) { e.target.value = ""; return; }
-      if (!confirm(`Segnare ${targets.length} ordini del gruppo "${name}" come "${newStatus}"?`)) { e.target.value = ""; return; }
-      try {
-        for (const o of targets) await window.TavolaraSupabase.updateOrderStatus(o.id, newStatus);
-        showToast(`${targets.length} ordini aggiornati a "${newStatus}"`);
-        await loadOrders();
-        await loadOverview();
-        await loadIncomes();
-        await loadSociProfit();
-      } catch (err) {
-        showToast(err.message, "error");
-        await loadOrders();
-      }
+    const bulk = (sel, field, labelOf, current) => {
+      sel.onchange = async (e) => {
+        const value = e.target.value;
+        e.target.value = "";
+        if (!value) return;
+        const targets = orders.filter(o => o.shipping_group === name && !isCancelled(o) && current(o) !== value);
+        if (!targets.length) return;
+        if (!confirm(`Impostare "${labelOf(value)}" su ${targets.length} ordini del gruppo "${name}"? Gli altri campi restano invariati.`)) return;
+        const ok = await setOrderStates(targets.map(o => o.id), { [field]: value });
+        if (ok) showToast(`${ok} ordini aggiornati: ${labelOf(value)}`);
+      };
     };
+    bulk(card.querySelector(".group-pay-select"), "payment_status", v => PAY_LABELS[v], payOf);
+    bulk(card.querySelector(".group-ful-select"), "fulfillment_status", v => fulLabel(v), fulOf);
   });
 }
 
@@ -3063,7 +2881,7 @@ function openGroupOrdersDialog(presetName = "") {
 
   const groups = existingShippingGroups();
   const candidates = state.orders
-    .filter(o => o.status !== "Annullato")
+    .filter(o => !isCancelled(o))
     .sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0));
   const selected = new Set(candidates.filter(o => presetName && o.shipping_group === presetName).map(o => String(o.id)));
 
@@ -3110,7 +2928,7 @@ function openGroupOrdersDialog(presetName = "") {
               <span>#${escapeHtml((o.order_number || "").replace(/^#/, ""))} · ${escapeHtml(orderItemsShort(o))} · ${escapeHtml(DELIVERY_LABELS[o.delivery_method] || "")}</span>
               ${other ? `<span class="pick-warn">ora in 📦 ${escapeHtml(o.shipping_group)}: verrà spostato</span>` : ""}
             </span>
-            <span class="pick-status">${escapeHtml(o.status || "")}</span>
+            <span class="pick-status">${escapeHtml(PAY_LABELS[payOf(o)])}</span>
           </label>
         </li>`;
     }).join("") : `<li class="pick-empty">Nessun ordine trovato.</li>`;
@@ -3260,7 +3078,7 @@ function openShippedMessageDialog(list) {
   const main = list.find(o => o.customer_confirmed_at && (o.locker_name || o.delivery_address)) || list[0];
   const name = (main.customer_first_name || "").trim();
   const isLocker = main.delivery_method === "locker";
-  const active = list.filter(o => o.status !== "Annullato");
+  const active = list.filter(o => !isCancelled(o));
   const nums = active.map(o => "#" + String(o.order_number || o.id).replace(/^#/, ""));
   const orderRef = nums.length > 1 ? `I tuoi ordini Tavolara Wear ${nums.join(", ")}` : `Il tuo ordine Tavolara Wear ${nums[0] || ""}`.trim();
   const itemsText = active.flatMap(o => o.items || []).map(i =>
@@ -3275,7 +3093,7 @@ function openShippedMessageDialog(list) {
     dlg.style.cssText = "max-width: 480px; width: calc(100% - 32px); border: 0; border-radius: 18px; padding: 22px; box-shadow: 0 20px 60px rgba(0,0,0,.25);";
     document.body.appendChild(dlg);
   }
-  const notShipped = list.filter(o => o.status !== "Spedito / Consegnato");
+  const notShipped = list.filter(o => fulOf(o) !== "consegnato");
   dlg.innerHTML = `
     <h3 style="margin: 0 0 6px; font-size: 18px;">🚚 Avvisa ${escapeHtml(name || "il cliente")}</h3>
     <p style="margin: 0 0 14px; font-size: 13px; color: var(--text-muted);">
@@ -3390,14 +3208,9 @@ function openShippedMessageDialog(list) {
   if (markBtn) markBtn.onclick = async () => {
     markBtn.disabled = true;
     try {
-      for (const o of notShipped) {
-        if (SB()) await window.TavolaraSupabase.updateOrderStatus(o.id, "Spedito / Consegnato");
-        else await apiRequest(`/api/admin/orders/${o.id}/status`, "PATCH", { status: "Spedito / Consegnato" });
-      }
+      await setOrderStates(notShipped.map(o => o.id), { fulfillment_status: "consegnato" });
       showToast(notShipped.length > 1 ? `${notShipped.length} ordini segnati come spediti` : "Ordine segnato come spedito");
       dlg.close();
-      await loadOrders();
-      await loadOverview();
     } catch (err) {
       showToast(err.message, "error");
       markBtn.disabled = false;
@@ -3832,9 +3645,12 @@ async function loadInitialData() {
     document.getElementById("ov2-see-all")?.addEventListener("click", () => switchView("orders"));
     document.getElementById("ov2-goto-insights")?.addEventListener("click", () => switchView("insights"));
   }
+  initOrdersUi();
   await loadExcelStatus();
   startDriveAutoSync();
   switchView("overview");
+  flushOrderNotifications();
+  openOrderFromUrl();
 }
 
 // Export CSV (Excel/Numbers: separatore ";" + BOM UTF-8), sempre dai dati live di Supabase
@@ -3856,11 +3672,22 @@ async function exportCsv(type) {
     let rows = [];
     if (type === "incomes") rows = (await T.getIncomes({ status: "all" }))?.incomes || [];
     else if (type === "expenses") rows = (await T.getExpenses({}))?.expenses || [];
-    else if (type === "orders") rows = ((await T.getOrders())?.orders || []).map(o => {
-      const { order_items, items, order_token, ...rest } = o;
-      const list = items || order_items || [];
-      return { ...rest, articoli: list.map(i => `${i.quantity}x ${i.color_name || i.color} ${i.size}`).join(", ") };
-    });
+    else if (type === "orders") {
+      // Un ordine = una riga (i raggruppamenti sono solo una colonna: nessun doppio conteggio)
+      const all = (await T.getOrders())?.orders || [];
+      if (!all.length && !SB()) throw new Error("nessun dato");
+      rows = all.map(o => ({
+        numero_ordine: o.order_number, data: String(o.created_at || "").slice(0, 10),
+        cliente: orderCustomerName(o), email: o.customer_email || "", telefono: o.customer_phone || "",
+        articoli: (o.items || o.order_items || []).map(i => `${i.quantity}x ${i.color_name || i.color} ${i.size}`).join(", "),
+        quantita: orderShirtCount(o),
+        consegna: DELIVERY_NAMES[o.delivery_method] || o.delivery_method, spedizione: o.shipping_cost ?? 0,
+        sconto: o.discount_amount ?? 0, totale: o.total_amount,
+        metodo_pagamento: o.payment_method, pagamento: PAY_LABELS[payOf(o)], consegna_stato: fulLabel(fulOf(o), o.delivery_method),
+        gruppo: o.shipping_group || "", origine: o.source || "", note: o.admin_notes || "",
+        da_verificare: orderFlags(o).join(" ")
+      }));
+    }
     else if (type === "insights_matrix") {
       const m = state.insightsData?.size_stats?.cross_matrix;
       rows = m ? [...m.rows, m.total_row] : [];

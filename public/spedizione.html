@@ -495,7 +495,7 @@
     }
     function selected(name) { var el = document.querySelector('input[name="' + name + '"]:checked'); return el ? el.value : ""; }
 
-    function shippingFor(method) { return method ? cfgNum("shipping_" + method) : 0; }
+    function shippingFor(method) { return method && method !== "hand" ? cfgNum("shipping_" + method) : 0; } // a mano: mai spedizione
 
     // Codice sconto (solo modulo universale). Il totale vero lo ricalcola sempre il database.
     var disc = null;
@@ -635,7 +635,7 @@
       $("sp-first").value = c.first_name || ""; $("sp-first").disabled = true;
       $("sp-last").value = c.last_name || ""; $("sp-last").disabled = true;
       $("sp-sec1").textContent = "Le tue magliette";
-      $("sp-email-req").textContent = "(facoltativa)";
+      $("sp-email-req").textContent = "*";
       $("sp-badge-locker").textContent = shippingFor("locker") > 0 ? "+" + euro(shippingFor("locker")) : "Gratis";
       $("sp-badge-hand").textContent = shippingFor("hand") > 0 ? "+" + euro(shippingFor("hand")) : "Gratis";
       if (data.confirmed_at) {
@@ -797,9 +797,9 @@
         if (!b.items.length) return "Scegli almeno una maglietta.";
         if (!b.first_name || !b.last_name) return "Scrivi nome e cognome.";
       }
-      if (isNew && !b.email) return "Inserisci la tua email.";
-      if (b.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(b.email)) return "Controlla l'email.";
-      if ((b.phone.match(/\d/g) || []).length < 6) return "Inserisci il tuo numero di telefono.";
+      if (!b.email) return "Inserisci la tua email: è obbligatoria.";
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(b.email)) return "Controlla l'email: sembra non valida.";
+      if ((b.phone.match(/\d/g) || []).length < 6) return "Inserisci il tuo numero di telefono: è obbligatorio.";
       if (b.delivery_method === "hand") {
         if (b.payment_method !== "contanti" && b.payment_method !== "bonifico") return "Scegli come pagare.";
         return "";
@@ -852,6 +852,14 @@
       delete b.street; delete b.civic;
       $("sp-err").textContent = err;
       show("sp-err", !!err);
+      ["sp-email", "sp-phone"].forEach(function (id) {
+        var box = $(id + "-fe");
+        if (!box) { box = document.createElement("div"); box.id = id + "-fe"; box.style.cssText = "color:#b3261e;font-size:12.5px;font-weight:600;margin-top:4px"; $(id).insertAdjacentElement("afterend", box); }
+        var mine = (id === "sp-email" && /email/i.test(err)) || (id === "sp-phone" && /telefono/i.test(err));
+        box.textContent = mine ? err : "";
+        $(id).style.borderColor = mine ? "#b3261e" : "";
+        if (mine) $(id).focus();
+      });
       if (err) return;
       if (isTest) { testData = data; data = fakeResult(b); lastSubmit = b; showThanks(); return; }
       var btn = $("sp-submit");

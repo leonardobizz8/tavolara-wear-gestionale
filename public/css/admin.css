@@ -500,7 +500,7 @@ input[type="checkbox"] { accent-color: var(--accent); width: 16px; height: 16px;
 /* --------------------------------------------------------------------------
    Panoramica nuova
    -------------------------------------------------------------------------- */
-.ov-kpis { display: grid; grid-template-columns: 1.5fr 1fr 1fr 1fr; gap: 16px; }
+.ov-kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; }
 .ov-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow); }
 .ov-kpi { padding: 20px 22px; min-width: 0; }
 .ov-label { font-size: 13px; color: var(--text-2); font-weight: 500; display: flex; align-items: center; gap: 7px; }
@@ -882,4 +882,66 @@ input[type="checkbox"] { accent-color: var(--accent); width: 16px; height: 16px;
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
+
+
+/* ===== Ordini: pagamento/consegna indipendenti, nuovo/modifica/elimina ===== */
+.state-pair { display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-end; }
+.state-field { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 140px; }
+.state-field > span { font-size: 10.5px; text-transform: uppercase; letter-spacing: .04em; color: var(--text-3); }
+.state-field select { padding: 5px 8px; font-size: 12.5px; width: 100%; }
+.group-sum { font-size: 12.5px; font-weight: 600; padding: 5px 10px; border-radius: 999px; background: var(--surface-2); }
+.group-sum.mixed { background: var(--warn-soft); color: var(--warn); }
+.save-hint { font-size: 11.5px; margin-top: 3px; }
+.save-hint.saving { color: var(--text-2); }
+.save-hint.ok { color: var(--good); }
+.save-hint.error { color: var(--bad); font-weight: 600; }
+.order-flag { font-size: 11.5px; color: var(--warn); margin-top: 3px; }
+.order-flag.block { background: var(--warn-soft); border-radius: var(--r-sm); padding: 8px 10px; margin: 0 0 12px; font-size: 12.5px; }
+.src-tag { font-size: 10px; font-weight: 600; padding: 1px 6px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); vertical-align: middle; }
+.group-row td { background: var(--surface-2); }
+.group-member td:first-child { padding-left: 22px; }
+.group-member td { background: rgba(255,255,255,.025); }
+.group-toggle { background: none; border: 0; color: var(--accent); font-size: 16px; cursor: pointer; padding: 4px 8px; }
+.order-actions-cell { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.apple-btn-danger { background: var(--bad-soft); color: var(--bad); border: 1px solid transparent; }
+.apple-btn-danger:hover { border-color: var(--bad); }
+.orders-filter-banner { margin: 0 0 10px; padding: 8px 12px; border-radius: var(--r-sm); background: var(--accent-soft); font-size: 13px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.orders-state-box { margin: 0 0 12px; padding: 14px 16px; border-radius: var(--r-md); font-size: 14px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.orders-state-box.loading { background: var(--surface-2); color: var(--text-2); }
+.orders-state-box.error { background: var(--bad-soft); color: var(--bad); }
+.spinner { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--line-strong); border-top-color: var(--accent); animation: tw-spin .8s linear infinite; display: inline-block; }
+@keyframes tw-spin { to { transform: rotate(360deg); } }
+
+.order-dialog { max-width: 680px; width: calc(100% - 24px); max-height: calc(100vh - 32px); overflow: auto; border: 1px solid var(--line-strong); border-radius: var(--r-lg); padding: 22px; background: var(--surface-solid); color: var(--text); box-shadow: var(--shadow-pop); }
+.order-dialog.small { max-width: 460px; }
+.order-dialog::backdrop { background: rgba(0,0,0,.55); }
+.order-dialog h3 { margin: 0 0 4px; font-size: 19px; }
+.order-dialog h4 { margin: 18px 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--text-2); }
+.order-dialog .dlg-sub { font-size: 12.5px; color: var(--text-2); margin: 0 0 10px; }
+.order-dialog .apple-input { width: 100%; }
+.of-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; margin-bottom: 4px; }
+.of-grid[hidden], #of-hand-fields[hidden], #of-ship-fields[hidden] { display: none; }
+.of label { display: block; font-size: 12px; font-weight: 600; margin-bottom: 3px; color: var(--text-2); }
+.field-err { color: var(--bad); font-size: 12px; min-height: 0; }
+.field-err:empty { display: none; }
+.form-err { margin-top: 10px; font-size: 13px; font-weight: 600; }
+.oi-row { display: grid; grid-template-columns: 1.2fr .8fr .6fr .9fr auto; gap: 8px; margin-bottom: 8px; }
+.of-total { display: flex; justify-content: space-between; align-items: baseline; margin-top: 14px; padding: 12px 14px; border-radius: var(--r-md); background: var(--surface-2); }
+.of-total strong { font-size: 22px; }
+.of-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 16px; }
+.del-card { padding: 12px 14px; border-radius: var(--r-md); background: var(--bad-soft); margin: 10px 0; font-size: 14px; line-height: 1.5; }
+@media (max-width: 720px) {
+  .ov-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .of-grid { grid-template-columns: minmax(0, 1fr); }
+  .oi-row { grid-template-columns: 1fr 1fr; }
+  .oi-row [data-k="unit_price"] { grid-column: 1 / 2; }
+  .order-dialog { padding: 16px; }
+  .of-actions { position: sticky; bottom: -16px; background: var(--surface-solid); padding: 10px 0 2px; }
+  .orders-cards tr { grid-template-areas: "num total" "cust cust" "items items" "date deliv" "status status" "action action"; }
+  .orders-cards .state-pair { flex-direction: column; align-items: stretch; }
+  .orders-cards .state-field { flex: none; }
+  .orders-cards td:nth-child(7), .orders-cards td:nth-child(8) { width: 100%; }
+  .orders-cards .order-actions-cell { justify-content: flex-start; padding-top: 8px; }
+  .group-row td { background: none !important; }
 }

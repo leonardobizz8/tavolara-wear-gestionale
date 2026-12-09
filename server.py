@@ -22,8 +22,10 @@ import excel_sync
 import supabase_rest as sb
 import google_sheet_sync
 import inpost
+import notifications
+import orders_local
 
-PORT = 8080
+PORT = int(os.environ.get("PORT", "8080"))
 STATIC_DIR = os.path.join(os.path.dirname(__file__), "public") if os.path.isdir(os.path.join(os.path.dirname(__file__), "public")) else os.path.join(os.path.dirname(__file__), "static")
 
 def read_safe_env():
@@ -112,7 +114,35 @@ def is_admin_authenticated(handler):
     except Exception:
         return False
 
+def base_url_of(handler):
+    host = handler.headers.get("X-Forwarded-Host") or handler.headers.get("Host") or ""
+    if not host:
+        return ""
+    proto = handler.headers.get("X-Forwarded-Proto") or ("http" if host.startswith(("localhost", "127.0.0.1")) else "https")
+    return f"{proto}://{host}"
+
+
+def send_order_error(handler, e):
+    payload = {"success": False, "error": str(e), "message": str(e)}
+    if getattr(e, "field", None):
+        payload["field"] = e.field
+    send_json(handler, payload, status=getattr(e, "status", 400))
+
+
 # Server Request Handler
+
+def _contacts_ok(handler, payload):
+    """Email e telefono obbligatori e validi: controllo lato server per ogni ordine dal sito."""
+    email = str(payload.get("email") or "").strip()
+    phone = str(payload.get("phone") or "").strip()
+    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+        send_error_json(handler, "Email obbligatoria e valida (es. nome@email.it).")
+        return False
+    if len(re.sub(r"\D", "", phone)) < 6:
+        send_error_json(handler, "Numero di telefono obbligatorio e valido.")
+        return False
+    return True
+
 
 def _locker_only(handler, payload):
     """Consegne ammesse: locker InPost (bonifico, con indirizzo completo del cliente) o a mano (contanti o bonifico)."""
@@ -674,6 +704,55 @@ class TavolaraHandler(http.server.SimpleHTTPRequestHandler):
         # -----------------------------
         # PUBLIC: Validate Discount Code
         # -----------------------------
+        # Pubblico: il modulo avvisa il server che l'ordine è stato salvato (token = segreto dell'ordine).
+        # Idempotente: se la notifica è già partita non succede nulla.
+        if path == "/api/notify/order":
+            data = read_json_body(self) or {}
+            token = str(data.get("token") or "")
+            result = notifications.notify_new_order(token, base_url_of(self)) if len(token) >= 16 else "skipped"
+            send_json(self, {"success": True, "status": result})
+            return
+
+        if path == "/api/admin/notifications/flush":
+            if not is_admin_authenticated(self):
+                send_error_json(self, "Non autorizzato.", status=401)
+                return
+            send_json(self, notifications.flush_pending(get_auth_token(self), base_url_of(self)))
+            return
+
+        if path == "/api/admin/orders/save":
+            if not is_admin_authenticated(self):
+                send_error_json(self, "Non autorizzato.", status=401)
+                return
+            data = read_json_body(self) or {}
+            try:
+                send_json(self, {"success": True, "order": orders_local.save_order(
+                    data.get("order") or {}, data.get("items") or [], data.get("request_id"))})
+            except orders_local.OrderError as e:
+                send_order_error(self, e)
+            return
+
+        m_state = re.match(r"^/api/admin/orders/(\d+)/state$", path)
+        if m_state:
+            if not is_admin_authenticated(self):
+                send_error_json(self, "Non autorizzato.", status=401)
+                return
+            data = read_json_body(self) or {}
+            try:
+                send_json(self, {"success": True, "order": orders_local.set_state(
+                    int(m_state.group(1)), data.get("payment_status"), data.get("fulfillment_status"))})
+            except orders_local.OrderError as e:
+                send_order_error(self, e)
+            return
+
+        if path == "/api/admin/orders/group":
+            if not is_admin_authenticated(self):
+                send_error_json(self, "Non autorizzato.", status=401)
+                return
+            data = read_json_body(self) or {}
+            send_json(self, orders_local.set_group(data.get("ids") or [], data.get("group")))
+            return
+
         if path == "/api/ordine-universale":
             if not sb.is_configured():
                 send_error_json(self, "Servizio non disponibile.", status=503)
@@ -682,6 +761,8 @@ class TavolaraHandler(http.server.SimpleHTTPRequestHandler):
             fields = ("first_name", "last_name", "delivery_method", "payment_method", "phone", "email",
                       "address", "zip", "city", "province", "locker_name", "notes", "discount_code")
             payload = {k: data.get(k) for k in fields if k in data}
+            if not _contacts_ok(self, payload):
+                return
             if not _locker_only(self, payload):
                 return
             payload["items"] = [
@@ -693,6 +774,7 @@ class TavolaraHandler(http.server.SimpleHTTPRequestHandler):
             except sb.SupabaseError as e:
                 send_error_json(self, e.args[0], status=400 if e.code == "P0001" else 502)
                 return
+            notifications.notify_new_order((summary or {}).get("token"), base_url_of(self))
             send_json(self, summary or {}, status=201)
             return
 
@@ -705,6 +787,8 @@ class TavolaraHandler(http.server.SimpleHTTPRequestHandler):
             fields = ("delivery_method", "payment_method", "paid_claim", "phone", "email",
                       "address", "zip", "city", "province", "locker_name", "notes")
             payload = {k: data.get(k) for k in fields if k in data}
+            if not _contacts_ok(self, payload):
+                return
             if not _locker_only(self, payload):
                 return
             try:
@@ -745,6 +829,7 @@ class TavolaraHandler(http.server.SimpleHTTPRequestHandler):
                 # P0001 = errore di validazione dal database (messaggio già leggibile)
                 send_error_json(self, e.args[0], status=400 if e.code == "P0001" else 502)
                 return
+            notifications.notify_new_order(((res or {}).get("order") or {}).get("order_token"), base_url_of(self))
             send_json(self, res, status=201)
             return
 
@@ -855,10 +940,7 @@ class TavolaraHandler(http.server.SimpleHTTPRequestHandler):
                 if not delivery_address or not delivery_zip or not delivery_city or not delivery_province:
                     send_error_json(self, "Per la spedizione a domicilio, compila via/civico, CAP, città e provincia.")
                     return
-            elif delivery_method == "hand":
-                if not hand_location:
-                    send_error_json(self, "Per la consegna a mano, indica la località desiderata.")
-                    return
+            # Consegna a mano: nessun dato di spedizione obbligatorio (luogo e note facoltativi)
 
             # Fetch DB config & check prices
             conn = get_db()
@@ -898,8 +980,7 @@ class TavolaraHandler(http.server.SimpleHTTPRequestHandler):
                     return
                 shipping_cost = float(raw_home)
             elif delivery_method == "hand":
-                raw_hand = cfg.get("shipping_hand", "0.0").strip()
-                shipping_cost = float(raw_hand) if raw_hand else 0.0
+                shipping_cost = 0.0  # consegna a mano: mai spedizione
 
             # Check variant availability
             variant = conn.execute("""
@@ -1014,6 +1095,8 @@ class TavolaraHandler(http.server.SimpleHTTPRequestHandler):
                         bank_iban, bank_name, now_iso, client_ip, now_iso, now_iso
                     ))
                     order_id = cur.lastrowid
+                    conn.execute("UPDATE orders SET source='sito' WHERE id=?", (order_id,))
+                    orders_local.enqueue_notification(conn, order_id, order_number)
 
                     # Insert order item
                     conn.execute("""
@@ -1056,6 +1139,9 @@ class TavolaraHandler(http.server.SimpleHTTPRequestHandler):
                 return
 
             conn.close()
+
+            # Notifica (dopo il salvataggio; un errore qui non tocca l'ordine)
+            notifications.notify_new_order(order_token, base_url_of(self))
 
             # Reverse Sync: Append new web order to Excel file
             try:
@@ -1457,6 +1543,14 @@ class TavolaraHandler(http.server.SimpleHTTPRequestHandler):
             send_error_json(self, "Non autorizzato.", status=401)
             return
 
+        m_ord = re.match(r"^/api/admin/orders/(\d+)$", path)
+        if m_ord:
+            try:
+                send_json(self, orders_local.delete_order(int(m_ord.group(1))))
+            except orders_local.OrderError as e:
+                send_order_error(self, e)
+            return
+
         m_inc = re.match(r"^/api/admin/incomes/(\d+)$", path)
         if m_inc:
             income_id = int(m_inc.group(1))
@@ -1510,26 +1604,14 @@ class TavolaraHandler(http.server.SimpleHTTPRequestHandler):
                 send_error_json(self, f"Stato non valido. Scegli tra: {', '.join(valid_statuses)}.")
                 return
 
-            now_iso = datetime.now(timezone.utc).isoformat()
-            conn = get_db()
-            with conn:
-                cur = conn.execute("""
-                    UPDATE orders
-                    SET status = ?, updated_at = ?
-                    WHERE id = ?
-                """, (new_status, now_iso, order_id))
-                
-                # Also update corresponding income status if exists
-                inc_status = "Incassata" if new_status in ["Ordine pagato", "Pagamento verificato", "In preparazione", "Spedito / Consegnato"] else ("Confermata" if new_status == "Ordine confermato" else "In attesa")
-                conn.execute("""
-                    UPDATE incomes
-                    SET status = ?, updated_at = ?
-                    WHERE order_id = ?
-                """, (inc_status, now_iso, order_id))
-            conn.close()
-
-            if cur.rowcount == 0:
-                send_error_json(self, "Ordine non trovato.", status=404)
+            # Compatibilità: il vecchio stato unico viene tradotto nei due campi indipendenti
+            pay_map = {"Ordine pagato": "pagato", "Pagamento verificato": "pagato", "Ordine da pagare": "da_pagare",
+                       "In attesa di pagamento": "da_pagare", "Ordine ricevuto": "da_pagare"}
+            ful_map = {"Spedito / Consegnato": "consegnato", "In preparazione": "in_preparazione"}
+            try:
+                orders_local.set_state(order_id, pay_map.get(new_status), ful_map.get(new_status))
+            except orders_local.OrderError as e:
+                send_order_error(self, e)
                 return
 
             # Reverse Sync: Update corresponding order status in live Excel file

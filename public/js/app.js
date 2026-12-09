@@ -211,7 +211,7 @@ function renderConfigStatus() {
   }
 
   if (state.config?.shipping_hand !== null && state.config?.shipping_hand !== undefined) {
-    dom.priceBadgeHand.textContent = state.config.shipping_hand === 0 ? "Gratuita" : state.config.shipping_hand.toFixed(2) + " €";
+    dom.priceBadgeHand.textContent = "Gratuita";
   }
 
   if (state.config?.shirt_price) {
@@ -348,6 +348,71 @@ dom.deliveryCards.forEach(card => {
   });
 });
 
+// ---------------------------------------------------------------------------
+// Validazione con messaggio accanto al campo (email e telefono obbligatori)
+// ---------------------------------------------------------------------------
+function setFieldError(input, msg) {
+  if (!input) return;
+  let box = input.parentElement.querySelector(".field-error[data-for='" + input.id + "']");
+  if (!msg) {
+    if (box) box.remove();
+    input.removeAttribute("aria-invalid");
+    input.classList.remove("input-error");
+    return;
+  }
+  if (!box) {
+    box = document.createElement("div");
+    box.className = "field-error";
+    box.dataset.for = input.id;
+    box.setAttribute("role", "alert");
+    input.insertAdjacentElement("afterend", box);
+  }
+  box.textContent = msg;
+  input.setAttribute("aria-invalid", "true");
+  input.classList.add("input-error");
+}
+
+function validateStep2() {
+  let first = null;
+  const fail = (input, msg) => { setFieldError(input, msg); if (!first) first = input; };
+  const req = (input, msg) => { if (!input.value.trim()) fail(input, msg); else setFieldError(input, ""); };
+
+  req(dom.custName, "Inserisci il nome.");
+  req(dom.custSurname, "Inserisci il cognome.");
+
+  const email = dom.custEmail.value.trim();
+  if (!email) fail(dom.custEmail, "L'email è obbligatoria.");
+  else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) fail(dom.custEmail, "Controlla l'email: sembra non valida (es. nome@email.it).");
+  else setFieldError(dom.custEmail, "");
+
+  const phone = dom.custPhone.value.trim();
+  if (!phone) fail(dom.custPhone, "Il numero di telefono è obbligatorio.");
+  else if (phone.replace(/\D/g, "").length < 6 || /[^\d\s\-+().]/.test(phone)) fail(dom.custPhone, "Controlla il numero di telefono (almeno 6 cifre, solo numeri).");
+  else setFieldError(dom.custPhone, "");
+
+  // Campi di spedizione: solo per locker e domicilio. A mano non serve nulla.
+  const shipFields = { locker: ["locker-name", "locker-address", "locker-zip", "locker-city"], home: ["home-address", "home-zip", "home-city", "home-province"] };
+  Object.entries(shipFields).forEach(([method, ids]) => ids.forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    if (state.deliveryMethod === method) req(el, "Campo obbligatorio per questa consegna.");
+    else setFieldError(el, "");
+  }));
+
+  if (first) {
+    first.focus();
+    first.scrollIntoView({ block: "center", behavior: "smooth" });
+    showToast("Controlla i campi evidenziati.");
+    return false;
+  }
+  return true;
+}
+
+// Togli l'errore appena l'utente corregge il campo
+document.addEventListener("input", (e) => {
+  if (e.target && e.target.classList && e.target.classList.contains("input-error")) setFieldError(e.target, "");
+});
+
 // Step navigation
 function goToStep(step) {
   if (step === 2) {
@@ -357,56 +422,8 @@ function goToStep(step) {
       return;
     }
   } else if (step === 3) {
-    // Validate Step 2 inputs
-    const name = dom.custName.value.trim();
-    const surname = dom.custSurname.value.trim();
-    const email = dom.custEmail.value.trim();
-    const phone = dom.custPhone.value.trim();
-
-    if (!name || !surname) {
-      showToast("Inserisci nome e cognome.");
-      dom.custName.focus();
-      return;
-    }
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(email)) {
-      showToast("Inserisci un indirizzo email valido.");
-      dom.custEmail.focus();
-      return;
-    }
-    const cleanPhone = phone.replace(/[\s\-\+\(\)]/g, "");
-    if (!cleanPhone || cleanPhone.length < 6) {
-      showToast("Inserisci un recapito telefonico valido.");
-      dom.custPhone.focus();
-      return;
-    }
-
-    // Specific delivery checks
-    if (state.deliveryMethod === "locker") {
-      const lName = document.getElementById("locker-name").value.trim();
-      const lAddr = document.getElementById("locker-address").value.trim();
-      const lZip = document.getElementById("locker-zip").value.trim();
-      const lCity = document.getElementById("locker-city").value.trim();
-      if (!lName || !lAddr || !lZip || !lCity) {
-        showToast("Compila tutti i dati del Locker/Punto di ritiro.");
-        return;
-      }
-    } else if (state.deliveryMethod === "home") {
-      const hAddr = document.getElementById("home-address").value.trim();
-      const hZip = document.getElementById("home-zip").value.trim();
-      const hCity = document.getElementById("home-city").value.trim();
-      const hProv = document.getElementById("home-province").value.trim();
-      if (!hAddr || !hZip || !hCity || !hProv) {
-        showToast("Compila tutti i campi dell'indirizzo di spedizione.");
-        return;
-      }
-    } else if (state.deliveryMethod === "hand") {
-      const hLoc = document.getElementById("hand-location").value.trim();
-      if (!hLoc) {
-        showToast("Specifica la località proposta per la consegna a mano.");
-        return;
-      }
-    }
+    // Validate Step 2 inputs (messaggi accanto ai campi, dati già inseriti conservati)
+    if (!validateStep2()) return;
 
     renderStep3Summary();
   }
@@ -464,7 +481,7 @@ function updatePricingBreakdown() {
   } else if (state.deliveryMethod === "home") {
     shippingCost = state.config?.shipping_home || 0.0;
   } else if (state.deliveryMethod === "hand") {
-    shippingCost = state.config?.shipping_hand || 0.0;
+    shippingCost = 0.0; // consegna a mano: mai spedizione
   }
 
   let discount = state.discountAmount || 0.0;
@@ -597,6 +614,9 @@ dom.btnSubmitOrder.addEventListener("click", async () => {
     return;
   }
 
+  // Email e telefono obbligatori anche all'invio (es. dati modificati dopo il passo 2)
+  if (!validateStep2()) { goToStep(2); return; }
+
   // Build payload
   const deliveryDetails = {};
   if (state.deliveryMethod === "locker") {
@@ -662,6 +682,10 @@ dom.btnSubmitOrder.addEventListener("click", async () => {
 
     if (data && data.success) {
       state.orderConfirmedData = data;
+      // Avvisa il server (notifica ai soci): idempotente, non blocca nulla se fallisce
+      try {
+        fetch("/api/notify/order", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: data.order_token }), keepalive: true }).catch(() => {});
+      } catch (_) { /* ignorato */ }
 
       // Update browser URL without reload so user can refresh/bookmark
       const newUrl = `${window.location.origin}/ordine/${data.order_token}`;
@@ -677,7 +701,11 @@ dom.btnSubmitOrder.addEventListener("click", async () => {
     }
   } catch (err) {
     console.error(err);
-    showToast(err.message || "Errore di connessione. Controlla la rete e riprova.");
+    const msg = err.message || "Errore di connessione. Controlla la rete e riprova.";
+    // Errori di validazione del server: accanto al campo giusto, conservando il resto
+    if (/email/i.test(msg)) { setFieldError(dom.custEmail, msg); goToStep(2); dom.custEmail.focus(); }
+    else if (/telefono/i.test(msg)) { setFieldError(dom.custPhone, msg); goToStep(2); dom.custPhone.focus(); }
+    showToast(msg);
     dom.btnSubmitOrder.disabled = false;
     dom.btnSubmitOrder.textContent = "Conferma Ordine e Procedi al Bonifico";
   } finally {
